@@ -40,6 +40,8 @@ export 'src/garmin_transfer.dart';
 export 'src/v24_status.dart';
 // WHOOP 4 v25 optical samples.
 export 'src/v25_samples.dart';
+// WHOOP 4 event 32 (wear-detection state report).
+export 'src/gen4_wear_detect.dart';
 
 // Source 1 — record decoders.
 export 'src/records.dart'
