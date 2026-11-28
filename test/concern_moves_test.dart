@@ -31,23 +31,40 @@ void main() {
 
   test('r10 record test reads the record-type byte', () {
     expect(isR10Record('2b0a00'), isTrue);
+    expect(isR10Record(' 2b0a00 '), isTrue);
     expect(isR10Record('2b1800'), isFalse);
     expect(isR10Record('2b'), isFalse);
     expect(isR10Record('2bzz'), isFalse);
+    expect(isR10Record('2b+a00'), isFalse);
   });
 
-  test('alarm set event epoch (56) and SET_ALARM_TIME reply echo', () {
-    // body: u32 LE at hex offset 26..34 of an event-56 inner
-    String hex(int e) {
-      final b = [e & 255, (e >> 8) & 255, (e >> 16) & 255, (e >> 24) & 255]
-          .map((x) => x.toRadixString(16).padLeft(2, '0'))
-          .join();
-      return '30${'00'}38${'00' * 10}$b';
-    }
+  String eventHex(int epoch,
+      {String head = '30003800', int bodyLen = 8, int rev = 1}) {
+    String le(int v, int n) => List.generate(
+            n, (i) => ((v >> (8 * i)) & 255).toRadixString(16).padLeft(2, '0'))
+        .join();
+    // [type][seq][id u16][ts u32][subsec u16][body len u16][rev][epoch u32]...
+    return '$head${le(1800000000, 4)}${le(0, 2)}${le(bodyLen, 2)}'
+        '${le(rev, 1)}${le(epoch, 4)}${le(0, 3)}';
+  }
+
+  test('alarm set event epoch (56) needs the event, the id and a real body', () {
     const epoch = 1800000000;
-    expect(alarmSetEventEpoch(hex(epoch)), epoch);
-    expect(alarmSetEventEpoch(hex(100)), isNull);
-    expect(alarmSetEventEpoch('30003900'), isNull);
+    expect(alarmSetEventEpoch(eventHex(epoch)), epoch);
+    expect(alarmSetEventEpoch(' ${eventHex(epoch)} '), epoch);
+    expect(alarmSetEventEpoch(eventHex(100)), isNull, reason: 'not an epoch');
+    // id 0x0138 only matches in the low byte
+    expect(alarmSetEventEpoch(eventHex(epoch, head: '30003801')), isNull);
+    // a command reply that shares the id bytes
+    expect(alarmSetEventEpoch(eventHex(epoch, head: '24003800')), isNull);
+    // a declared body too short to hold the revision and the epoch
+    expect(alarmSetEventEpoch(eventHex(epoch, bodyLen: 0)), isNull);
+    expect(alarmSetEventEpoch(eventHex(epoch, bodyLen: 4)), isNull);
+    expect(alarmSetEventEpoch('zz'), isNull);
+  });
+
+  test('SET_ALARM_TIME reply echo', () {
+    const epoch = 1800000000;
     final inner = [0x24, 1, 0x42, 1, 0, 1, epoch & 255, (epoch >> 8) & 255,
       (epoch >> 16) & 255, (epoch >> 24) & 255, 0, 0];
     expect(setAlarmReplyEchoEpoch(inner), epoch);

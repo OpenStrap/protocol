@@ -10,7 +10,7 @@ import 'band.dart';
 import 'constants.dart';
 import 'framing.dart';
 import 'gen5_records.dart';
-import 'live.dart' show kR10MinLength;
+import 'live.dart' show kR10MinLength, hexToBytes;
 import 'records.dart';
 
 // ── little-endian helpers over a byte list ──────────────────────────────────
@@ -1607,18 +1607,22 @@ Decoded _decodeDataRecord(Uint8List inner,
   return Decoded('data_record', {'rec_type': recType});
 }
 
-/// The wake time (unix sec, strap frame) an ALARM_SET (56) event body
-/// carries: 4 bytes LE at offset 13 of the inner hex. Null when the body is
-/// too short, not an event 56, or not a plausible epoch.
+/// The wake time (unix sec, strap frame) an ALARM_SET (56) event carries: the
+/// body is `[rev][u32 epoch LE]...`, bounded by the frame's declared body
+/// length. Null when the hex is not an event 56, the declared body is too
+/// short, or the epoch is not plausible.
 int? alarmSetEventEpoch(String hex) {
-  if (hex.length < 34 || hex.substring(4, 6) != '38') return null;
-  final e = int.tryParse(
-      hex.substring(32, 34) +
-          hex.substring(30, 32) +
-          hex.substring(28, 30) +
-          hex.substring(26, 28),
-      radix: 16);
-  return e != null && e >= _minPlausibleUnix ? e : null;
+  final Uint8List inner;
+  try {
+    inner = hexToBytes(hex);
+  } catch (_) {
+    return null;
+  }
+  final e = parseEvent(inner);
+  if (e == null || e.eventId != EventId.strapDrivenAlarmSet) return null;
+  if (e.body.length < 5) return null;
+  final epoch = u32(e.body, 1);
+  return epoch >= _minPlausibleUnix ? epoch : null;
 }
 
 /// The wake time (unix sec, strap frame) a WHOOP 4 SET_ALARM_TIME reply

@@ -635,8 +635,14 @@ R11Raw? decodeR11Raw(String hex) {
 }
 
 /// True iff a live inner packet's record-type byte ([1], as hex) is 10 (R10),
-/// the only R-R-bearing record a 0x2B envelope carries.
+/// the only R-R-bearing record a 0x2B envelope carries. Reads the bytes the
+/// way [hexToBytes] does, so whitespace and signs cannot slip through.
 bool isR10Record(String hex) {
-  if (hex.length < 4) return false;
-  return int.tryParse(hex.substring(2, 4), radix: 16) == 10;
+  final Uint8List b;
+  try {
+    b = hexToBytes(hex);
+  } catch (_) {
+    return false;
+  }
+  return b.length >= 2 && b[1] == 10;
 }
