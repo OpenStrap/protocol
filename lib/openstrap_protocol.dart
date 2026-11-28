@@ -85,6 +85,7 @@ export 'src/labrador.dart'
     show LabradorR17, LabradorFlags, LabradorUnreadableMask, LabradorR16Raw;
 export 'src/live.dart'
     show
+        isR10Record,
         DecodedSample,
         ImuFrame,
         RealtimeRrResult,
@@ -189,6 +190,8 @@ export 'src/commands.dart'
 // Control-plane parsers (HELLO / EVENT / METADATA / COMMAND_RESPONSE / dispatch).
 export 'src/control.dart'
     show
+        alarmSetEventEpoch,
+        setAlarmReplyEchoEpoch,
         R10Lite,
         parseR10Lite,
         RealtimeHr,
