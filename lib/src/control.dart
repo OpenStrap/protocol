@@ -1606,3 +1606,26 @@ Decoded _decodeDataRecord(Uint8List inner,
   }
   return Decoded('data_record', {'rec_type': recType});
 }
+
+/// The wake time (unix sec, strap frame) an ALARM_SET (56) event body
+/// carries: 4 bytes LE at offset 13 of the inner hex. Null when the body is
+/// too short, not an event 56, or not a plausible epoch.
+int? alarmSetEventEpoch(String hex) {
+  if (hex.length < 34 || hex.substring(4, 6) != '38') return null;
+  final e = int.tryParse(
+      hex.substring(32, 34) +
+          hex.substring(30, 32) +
+          hex.substring(28, 30) +
+          hex.substring(26, 28),
+      radix: 16);
+  return e != null && e >= _minPlausibleUnix ? e : null;
+}
+
+/// The wake time (unix sec, strap frame) a WHOOP 4 SET_ALARM_TIME reply
+/// echoes: `[type][seq][0x42][req seq][result][rev=1][u32 epoch LE][u16]`.
+/// Null when the reply is too short, not revision 1, or not plausible.
+int? setAlarmReplyEchoEpoch(List<int> inner) {
+  if (inner.length < 10 || inner[5] != 1) return null;
+  final e = inner[6] | inner[7] << 8 | inner[8] << 16 | inner[9] << 24;
+  return e >= _minPlausibleUnix ? e : null;
+}

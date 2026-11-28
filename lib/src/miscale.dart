@@ -183,3 +183,9 @@ List<int> miScaleClockValue(DateTime utc) => [
       0,
       0,
     ];
+
+/// Whether a write to [kMiScaleHistoryChar] is one the history flow needs:
+/// request (01), send (02) or stop (03). Anything else is refused, because
+/// the 04 acknowledgement deletes the scale's stored records.
+bool miScaleHistoryWriteAllowed(List<int> value) =>
+    value.isNotEmpty && value[0] >= 0x01 && value[0] <= 0x03;
