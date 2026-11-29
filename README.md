@@ -98,7 +98,8 @@ offset within a session, so a red/IR ratio built from them tracks one channel's 
 not oxygenation.
 
 Historical records don't all ship the same layout, and finding that out cost more time
-than it should have. `parseR24` decodes v24/v12 verbatim; `FirmwareAwareR24Decoder`
+than it should have. `parseR24` decodes v24/v12 verbatim (v25 gets its timestamp,
+sub-seconds included); `FirmwareAwareR24Decoder`
 (chain-of-responsibility) is the one to actually reach for on real devices — it tries the
 validated 89-byte layout first, then falls back to a 72-byte-floor layout (the true
 minimum every field it reads actually needs) for older firmware sending shorter frames,
