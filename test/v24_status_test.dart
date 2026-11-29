@@ -83,6 +83,17 @@ void main() {
       }
     });
 
+    test('the temperature candidate is read from inner[72:74], u16 LE', () {
+      for (final (lo, hi, want) in const [
+        (0x34, 0x12, 0x1234),
+        (0xcd, 0x00, 205),
+        (0x00, 0x02, 512),
+      ]) {
+        final s = parseV24Status(_with(records.first, {72: lo, 73: hi}))!;
+        expect(s.temperatureCandidateRaw, want);
+      }
+    });
+
     test('the activity state is the same two bits as inner[30] bits 5-6', () {
       for (final b in records) {
         final s = parseV24Status(b)!;
@@ -134,7 +145,15 @@ void main() {
           expect(s.percentLikeValue, c2 == 11 && c3 == 6 ? 97 : isNull,
               reason: '$c2/$c3');
           expect(s.measurementWindowByte, 97);
-          expect(s.slotsConfiguredOn, c2 != 12 && c3 != 12);
+          final known2 = c2 == 11, known3 = c3 == 6 || c3 == 10;
+          expect(
+              s.slotsConfiguredOn,
+              c2 == 12 || c3 == 12
+                  ? isFalse
+                  : known2 && known3
+                      ? isTrue
+                      : isNull,
+              reason: '$c2/$c3');
         }
       }
     });
@@ -174,6 +193,35 @@ void main() {
         hexToBytes('0032047e04057e04017e04042000000020030520000000'
             '4006'),
       );
+    });
+
+    test('fewer than three slots: the slot getters are null, not a throw', () {
+      final s = parseV24Status(records.first)!;
+      for (final n in [0, 1, 2]) {
+        final short = V24Status(
+          temperatureCandidateRaw: s.temperatureCandidateRaw,
+          slots: s.slots.take(n).toList(),
+          activityState: s.activityState,
+          measurementWindowByte: 97,
+          motionByte: s.motionByte,
+          sessionClassByte: s.sessionClassByte,
+          stepLikeCounter: s.stepLikeCounter,
+        );
+        expect(short.slotsConfiguredOn, isNull, reason: '$n slots');
+        expect(short.percentLikeValue, isNull, reason: '$n slots');
+      }
+    });
+
+    test('hand-built slot-1 lane codes outside 0-3 are rejected', () {
+      for (final (a, b) in const [(4, 0), (0, 4), (-1, 0), (0, -1)]) {
+        final c = V24SlotControl(
+            slotIndex: 0, laneACode: a, laneBCode: b, driveCode: 6, flags: 0);
+        expect(() => v24NextSlot1Descriptor(c), throwsArgumentError,
+            reason: '$a/$b');
+      }
+      const ok = V24SlotControl(
+          slotIndex: 0, laneACode: 3, laneBCode: 3, driveCode: 6, flags: 0);
+      expect(v24NextSlot1Descriptor(ok)!.length, 25);
     });
 
     test('an unseen drive code is unknown, not interpolated', () {

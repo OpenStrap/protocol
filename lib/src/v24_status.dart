@@ -161,15 +161,25 @@ class V24Status {
 
   /// Slots 2 and 3 are both configured on. Configuration only: see
   /// [V24SlotControl.configuredOff].
-  bool get slotsConfiguredOn =>
-      !slots[1].configuredOff && !slots[2].configuredOff;
+  ///
+  /// false when either slot carries the off code 12; true only when both carry
+  /// a drive code seen next to a live descriptor ([V24SlotControl.driveParam]);
+  /// null otherwise (an unseen code, or fewer than three slots), since the
+  /// on/off meaning of those codes is not established.
+  bool? get slotsConfiguredOn {
+    if (slots.length < 3) return null;
+    final s2 = slots[1], s3 = slots[2];
+    if (s2.configuredOff || s3.configuredOff) return false;
+    if (s2.driveParam != null && s3.driveParam != null) return true;
+    return null;
+  }
 
   /// [measurementWindowByte] when it is 77-100 AND slots 2/3 carry drive codes
   /// 11/6, else null. In 85,331 records a value in that range occurred only
   /// with that pair (482 records); every other pair, seen or unseen, gives
-  /// null.
-  int? get percentLikeValue =>
-      slots[1].driveCode == 11 &&
+  /// null. Null too when there are fewer than three slots.
+  int? get percentLikeValue => slots.length >= 3 &&
+          slots[1].driveCode == 11 &&
               slots[2].driveCode == 6 &&
               measurementWindowByte >= 77 &&
               measurementWindowByte <= 100
@@ -214,11 +224,19 @@ V24Status? parseV24Status(Uint8List inner) {
 
 /// Rebuild the 25-byte R11 slot-1 descriptor (R11 inner[13:38]) that the
 /// NEXT record's realtime packet carries, from a v24 record's first control
-/// word. Null when the drive code has no known descriptor value.
+/// word. Null when the drive code has no known descriptor value. Throws
+/// [ArgumentError] for a hand-built control whose lane codes are outside 0-3,
+/// which no real control word can carry.
 ///
 ///   00 32 04 <drive> 05 <drive> 01 <drive> 04 20 00 00 00 <laneA>
 ///   05 20 00 00 00 <laneB>            (u16 little-endian)
 Uint8List? v24NextSlot1Descriptor(V24SlotControl slot1) {
+  if (slot1.laneACode < 0 || slot1.laneACode > 3) {
+    throw ArgumentError.value(slot1.laneACode, 'laneACode', 'must be 0..3');
+  }
+  if (slot1.laneBCode < 0 || slot1.laneBCode > 3) {
+    throw ArgumentError.value(slot1.laneBCode, 'laneBCode', 'must be 0..3');
+  }
   final d = slot1.slotIndex == 0 ? slot1.driveParam : null;
   if (d == null) return null;
   final a = slot1.laneAParam, b = slot1.laneBParam;
