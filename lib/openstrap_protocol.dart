@@ -23,8 +23,14 @@ export 'src/ultrahuman.dart';
 export 'src/polar_pmd.dart';
 export 'src/colmi.dart';
 export 'src/health_thermometer.dart';
+export 'src/amazfit_scale.dart';
 export 'src/miscale.dart';
 export 'src/huami_legacy.dart';
+export 'src/huami2021_chunks.dart';
+export 'src/b163.dart';
+export 'src/huami2021_auth.dart';
+export 'src/huami2021_records.dart';
+export 'src/huami2021_fetch.dart';
 export 'src/pebble.dart';
 export 'src/garmin_fit.dart';
 export 'src/garmin_transfer.dart';
@@ -82,6 +88,7 @@ export 'src/labrador.dart'
     show LabradorR17, LabradorFlags, LabradorUnreadableMask, LabradorR16Raw;
 export 'src/live.dart'
     show
+        isR10Record,
         DecodedSample,
         ImuFrame,
         RealtimeRrResult,
@@ -186,6 +193,8 @@ export 'src/commands.dart'
 // Control-plane parsers (HELLO / EVENT / METADATA / COMMAND_RESPONSE / dispatch).
 export 'src/control.dart'
     show
+        alarmSetEventEpoch,
+        setAlarmReplyEchoEpoch,
         R10Lite,
         parseR10Lite,
         RealtimeHr,
