@@ -258,6 +258,9 @@ ByteData _view(Uint8List b) =>
 /// The waveform is left whole in [R24.rawTail]; `reconstructV25Samples` decodes it:
 /// 25 samples per record, an i32 first sample @ [15:19] followed by 24 i16
 /// saturating deltas @ [19:67] (see v25_samples.dart).
+/// Note [R24.rawTail] starts at inner[13], but `reconstructV25Samples` takes the
+/// full inner record (offsets above are inner offsets), so keep `inner` and pass
+/// that, not the tail.
 ///
 /// So everything else comes back absent, and that is deliberate:
 ///

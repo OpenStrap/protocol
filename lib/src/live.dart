@@ -34,7 +34,7 @@ bool _isR10Frame(int pkt, int len) =>
 
 /// A decoded HR/activity sample.
 class DecodedSample {
-  final int ts; // unix seconds
+  final int ts; // unix seconds, whole (sub-seconds: parseR24(...).tsSubsec)
   final int hr; // bpm (0 = off-wrist / no reading)
 
   /// Motion magnitude (stddev of |accel(g)|) over this record's IMU window.

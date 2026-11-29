@@ -22,7 +22,9 @@ import 'gen5_records.dart'
     show Gen5PpgReconstruction, reconstructSaturatedDeltaWindow;
 
 /// Samples of one v25 record (~26 Hz), or null when [inner] is not a v25
-/// historical record of at least 67 bytes. Decode each record on its own: the
+/// historical record of at least 67 bytes. [inner] is the full inner record
+/// (packet-type byte first), not `R24.rawTail`, which starts at inner[13].
+/// Decode each record on its own: the
 /// first sample is absolute, never carry a sum across records. Use
 /// [Gen5PpgReconstruction.trustedSamples]; do not trust the tail after a rail delta.
 Gen5PpgReconstruction? reconstructV25Samples(Uint8List inner) {
