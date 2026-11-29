@@ -285,3 +285,21 @@ PebbleOverlay? parsePebbleOverlayItem(List<int> b) {
   if (version != 1 && version != 3) return null;
   return PebbleOverlay(_u16(b, 4), _u32(b, 10), _u32(b, 14));
 }
+
+/// The lower 3 bits of a PPoGATT header byte, the packet's command.
+const int kPebblePpogattCmdData = 0;
+const int kPebblePpogattCmdAck = 1;
+const int kPebblePpogattCmdReset = 2;
+
+/// A PPoGATT header's command (low 3 bits) and serial (the rest).
+({int cmd, int serial}) pebblePpogattHeader(int header) =>
+    (cmd: header & 0x7, serial: header >> 3);
+
+/// The transport ACK for the data packet numbered [serial]. The watch
+/// re-sends a packet that is not ACKed.
+List<int> pebblePpogattAck(int serial) => [(serial << 3) | kPebblePpogattCmdAck];
+
+/// The fixed reply to a reset request: the long form when the request
+/// carried a payload (a version negotiation), the short one otherwise.
+List<int> pebblePpogattResetReply({required bool negotiated}) =>
+    negotiated ? const [0x03, 0x19, 0x19] : const [0x03];

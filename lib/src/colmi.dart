@@ -671,3 +671,17 @@ List<ColmiTemperature> colmiTemperatures(List<int> r,
   }
   return out;
 }
+
+/// The CRC a Service B reply carries and the CRC its payload really has, for a
+/// reply [colmiBigDataCrcOk] rejected. Null when the reply is too short to
+/// hold its declared payload.
+({int got, int want})? colmiBigDataCrcParts(List<int> reply) {
+  if (reply.length < kColmiBigHeaderLength) return null;
+  final len = reply[2] | (reply[3] << 8);
+  if (reply.length < kColmiBigHeaderLength + len) return null;
+  return (
+    got: reply[4] | (reply[5] << 8),
+    want: crc16Modbus(
+        reply.sublist(kColmiBigHeaderLength, kColmiBigHeaderLength + len)),
+  );
+}
