@@ -35,6 +35,9 @@ export 'src/pebble.dart';
 export 'src/garmin_fit.dart';
 export 'src/garmin_transfer.dart';
 
+// WHOOP 4 v24 record tail: step-like counter, temperature candidate, activity
+// state and the three optical control words — see v24_status.dart.
+export 'src/v24_status.dart';
 // WHOOP 4 v25 optical samples.
 export 'src/v25_samples.dart';
 
