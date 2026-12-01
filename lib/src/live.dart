@@ -588,11 +588,16 @@ R10Imu? decodeR10Imu(String hex) {
 /// Raw payload of one live R11 record (inner packet `0x2B`, record type
 /// `0x0B`). The signal's MEANING IS UNCONFIRMED — do not read `channelA`/
 /// `channelB` as accel, gyro, or PPG. What is established (issue #25, and its
-/// self-correction in the same thread): the live region at frame-abs
-/// `[36:436]` is 100 plain int32-LE samples, split into two 50-sample
-/// channels back to back (not one 100-sample stream, and not the
-/// word-swapped-int32 reading first proposed — that reading put a spurious
-/// ~56,700 discontinuity at sample 49 that a plain LE read does not have).
+/// self-correction in the same thread): 100 plain int32-LE samples, split
+/// into two 50-sample channels back to back (not one 100-sample stream, and
+/// not the word-swapped-int32 reading first proposed — that reading put a
+/// spurious ~56,700 discontinuity at sample 49 that a plain LE read does not
+/// have). They sit at inner `[38:438]`, right after slot 1's 25-byte
+/// descriptor at inner `[13:38]` (protocol#89): the v25 record's absolute
+/// first sample (see `v25_samples.dart`) equals the R11 int32 at 38 in 739/739
+/// same-timestamp pairs on one WHOOP 4.0, and the one at 36 in none. Reading
+/// from 36 glued the last two descriptor bytes to half of the first sample,
+/// and each later value to halves of two neighbours.
 /// Accelerometer is ruled out on real captures. A cardiac interpretation is
 /// NOT ruled out: an earlier "not cardiac" call from the same misread was
 /// itself withdrawn once corrected, and a corrected re-check found suggestive
@@ -617,7 +622,7 @@ R11Raw? decodeR11Raw(String hex) {
   } catch (_) {
     return null;
   }
-  if (b.length < 436 || b[0] != 0x2b || b[1] != 0x0b) return null;
+  if (b.length < 438 || b[0] != 0x2b || b[1] != 0x0b) return null;
   final view = b.buffer.asByteData(b.offsetInBytes, b.lengthInBytes);
   List<int> channel(int off) {
     final out = <int>[];
@@ -629,8 +634,8 @@ R11Raw? decodeR11Raw(String hex) {
 
   return R11Raw(
     ts: view.getUint32(7, Endian.little),
-    channelA: channel(36),
-    channelB: channel(236),
+    channelA: channel(38),
+    channelB: channel(238),
   );
 }
 
