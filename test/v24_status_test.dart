@@ -137,13 +137,13 @@ void main() {
       }
     });
 
-    test('percentLikeValue fails closed for every drive pair but 11/6', () {
+    test('percentLikeValue opens only for drive pairs 11/6, 11/7 and 11/8', () {
       for (var c2 = 0; c2 < 16; c2++) {
         for (var c3 = 0; c3 < 16; c3++) {
           final s = parseV24Status(
               _with(records.first, {77: c2, 79: c3, 82: 97}))!;
-          expect(s.percentLikeValue, c2 == 11 && c3 == 6 ? 97 : isNull,
-              reason: '$c2/$c3');
+          final allowed = c2 == 11 && (c3 == 6 || c3 == 7 || c3 == 8);
+          expect(s.percentLikeValue, allowed ? 97 : isNull, reason: '$c2/$c3');
           expect(s.measurementWindowByte, 97);
           final known2 = c2 == 11, known3 = c3 == 6 || c3 == 10;
           expect(
@@ -164,6 +164,36 @@ void main() {
       expect(
           [s.measurementWindowByte, s.motionByte, s.sessionClassByte],
           [11, 33, 55]);
+    });
+
+    test('11/7 and 11/8: the value is exposed, the slot config stays unknown',
+        () {
+      for (final c3 in [7, 8]) {
+        final s =
+            parseV24Status(_with(records.first, {77: 11, 79: c3, 82: 89}))!;
+        expect(s.percentLikeValue, 89, reason: '11/$c3');
+        expect(s.slots[2].driveParam, isNull, reason: '11/$c3');
+        expect(s.slotsConfiguredOn, isNull, reason: '11/$c3');
+        // Out of range stays closed under an allowed pair.
+        for (final v in [76, 101, 160]) {
+          expect(
+              parseV24Status(_with(records.first, {77: 11, 79: c3, 82: v}))!
+                  .percentLikeValue,
+              isNull,
+              reason: '11/$c3 $v');
+        }
+      }
+      // The idle pair and two near-miss pairs stay closed.
+      for (final p in [
+        [12, 12],
+        [11, 9],
+        [10, 7]
+      ]) {
+        final s =
+            parseV24Status(_with(records.first, {77: p[0], 79: p[1], 82: 89}))!;
+        expect(s.percentLikeValue, isNull, reason: '${p[0]}/${p[1]}');
+        expect(s.measurementWindowByte, 89);
+      }
     });
 
     test('drive tables are per slot', () {

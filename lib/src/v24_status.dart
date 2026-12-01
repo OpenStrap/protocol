@@ -174,17 +174,29 @@ class V24Status {
     return null;
   }
 
-  /// [measurementWindowByte] when it is 77-100 AND slots 2/3 carry drive codes
-  /// 11/6, else null. In 85,331 records a value in that range occurred only
-  /// with that pair (482 records); every other pair, seen or unseen, gives
-  /// null. Null too when there are fewer than three slots.
+  /// [measurementWindowByte] when it is 77-100 AND slots 2/3 carry one of the
+  /// drive-code pairs in [_kPercentLikePairs] (11/6, 11/7, 11/8), else null.
+  /// On one strap a value in that range occurred only with those pairs: 11/6
+  /// in the first 85,331 records (482 records), then 11/8 and 11/7 on two
+  /// later nights (239 candidates, none under 11/6). Every other pair, seen
+  /// or unseen, gives null. Null too when there are fewer than three slots.
+  ///
+  /// The pair only gates the value: drive codes 7 and 8 have no known
+  /// descriptor value, so [slotsConfiguredOn] stays null for them.
   int? get percentLikeValue => slots.length >= 3 &&
-          slots[1].driveCode == 11 &&
-              slots[2].driveCode == 6 &&
-              measurementWindowByte >= 77 &&
-              measurementWindowByte <= 100
-          ? measurementWindowByte
-          : null;
+          (_kPercentLikePairs[slots[1].driveCode]
+                  ?.contains(slots[2].driveCode) ??
+              false) &&
+          measurementWindowByte >= 77 &&
+          measurementWindowByte <= 100
+      ? measurementWindowByte
+      : null;
+
+  /// Slot-2 drive code -> slot-3 drive codes seen with percent-like values.
+  /// An explicit allowlist: a pair not listed stays closed.
+  static const Map<int, Set<int>> _kPercentLikePairs = {
+    11: {6, 7, 8},
+  };
 }
 
 /// Decode inner[72:92] of a WHOOP 4 **v24** historical record.
