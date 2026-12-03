@@ -163,6 +163,12 @@ class Cmd {
   static const int toggleLabradorDataGeneration = 0x7C; // 124
   static const int toggleLabradorRawSave = 0x7D; // 125
   static const int toggleLabradorFiltered = 0x8B; // 139
+  // Live raw ECG (R16 as packet type 43, 1 frame per second) on a gen5 MG,
+  // firmware 50.40.1.0, one unit. Body `[revision 01][arg 01][00 00 00]`;
+  // result 1 on success. Sent after 123, 139 ON and 125 ON in the observed
+  // sequence. Unverified: what the arg byte's other values do, how to turn it
+  // off, other firmware, and the battery cost. See cmdLabradorLiveRawEcg.
+  static const int labradorLiveRawEcg = 0x7E; // 126
   // Signal-processing configuration. Advanced/diagnostic: it retunes the
   // on-strap algorithms, so it can change what the strap itself reports.
   static const int setSignalConfig = 0x8A;

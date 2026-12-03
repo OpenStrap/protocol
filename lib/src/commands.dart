@@ -1013,3 +1013,18 @@ Uint8List cmdLabradorFiltered(int seq, bool on,
     buildCommand(seq, Cmd.toggleLabradorFiltered, [revision1, on ? 0x01 : 0x00],
         profile);
 
+
+/// Start the live raw ECG stream (opcode 126, gen5 MG) — body
+/// `[0x01 revision][0x01 arg][00 00 00]`. The strap then sends one type-43
+/// revision-16 frame per second ([LabradorR16Ecg]).
+///
+/// Seen in the order 123 (select wrist), 139 ON, 125 ON, 126, 20, 124 START;
+/// whether 126 works outside that sequence is unknown. Only the "on" body is
+/// built: no other arg value, and no way to turn the stream off, has been
+/// observed. Unverified: other firmware than 50.40.1.0, the battery cost of
+/// 500 Hz sampling (1.5 kB/s raw), and what a rejected 126 looks like. Use it
+/// for a bounded foreground reading and stop with the 124 stop op.
+Uint8List cmdLabradorLiveRawEcg(int seq,
+        {BandProfile profile = BandProfile.gen5}) =>
+    buildCommand(seq, Cmd.labradorLiveRawEcg,
+        const [revision1, 0x01, 0x00, 0x00, 0x00], profile);

@@ -265,3 +265,112 @@ class LabradorR16Raw {
   static LabradorR16Raw? tryParseFrame(Frame f) =>
       f.decodable ? tryParse(f.inner) : null;
 }
+
+/// A revision-16 raw ECG packet decoded into named fields: live as type 43 or
+/// stored as type 47. Observed on a WHOOP MG (firmware 50.40.1.0, one unit):
+/// 10 live and 10 stored frames of the same seconds differed only in the
+/// packet type byte and the CRC.
+///
+/// Layout (inner offsets): `[0]` type, `[1]` 16, `[7..10]` unix seconds u32,
+/// `[11..12]` sub-second u16 (1/32768 s), `[13]` quality 0-3, `[24..25]`
+/// sample count u16 (500 on every frame seen), samples from `[26]`, 3 bytes
+/// each. Bytes `[2..6]` and `[14..23]` are not named. 46 bytes follow the
+/// samples and are kept raw in [tail].
+///
+/// Sample, 3 bytes b0 b1 b2: b0 bit 7 lead on, b0 bit 6 fast recovery,
+/// value = signed 18-bit of (b0 & 3) << 16 | b1 << 8 | b2. b0 bits 5-2 were 0
+/// in the samples seen and are ignored.
+///
+/// Unverified: the microvolt scale (see [designMicrovoltsPerCount]), timing
+/// against a reference chest strap, the meaning of quality values, and the
+/// battery cost of streaming this live.
+class LabradorR16Ecg {
+  static const int revision = 16;
+  static const int fixedLen = 26;
+  static const int maxSamples = 500;
+
+  /// A design value quoted by the reporter, NOT checked with a calibrator.
+  /// Do not display amplitudes in microvolts from it.
+  static const double designMicrovoltsPerCount = 0.0621;
+
+  final int packetType; // 0x2B live or 0x2F stored
+  final int sequence; // inner[3..6]
+  final int strapSeconds; // inner[7..10]
+  final int subseconds; // inner[11..12], 1/32768 s
+  final int quality; // inner[13], 0-3 seen
+  final int sampleCount; // inner[24..25]
+
+  /// Signed 18-bit raw counts, [sampleCount] of them.
+  final Int32List samples;
+
+  /// Per sample: b0 bit 7.
+  final List<bool> leadOn;
+
+  /// Per sample: b0 bit 6.
+  final List<bool> fastRecovery;
+
+  /// Bytes after the sample block, unnamed.
+  final Uint8List tail;
+
+  const LabradorR16Ecg({
+    required this.packetType,
+    required this.sequence,
+    required this.strapSeconds,
+    required this.subseconds,
+    required this.quality,
+    required this.sampleCount,
+    required this.samples,
+    required this.leadOn,
+    required this.fastRecovery,
+    required this.tail,
+  });
+
+  bool get isLive => packetType == PacketType.realtimeRawData;
+
+  double get strapTime => strapSeconds + subseconds / 32768.0;
+
+  /// Parse a type-43 (or, with [allowStored], type-47) revision-16 inner
+  /// packet. Null for anything else, or when the declared samples do not fit.
+  /// CRC validity is the caller's business (see [tryParseFrame]).
+  static LabradorR16Ecg? parse(Uint8List inner, {bool allowStored = false}) {
+    if (inner.length < fixedLen) return null;
+    final pt = inner[0];
+    if (pt != PacketType.realtimeRawData &&
+        !(allowStored && pt == PacketType.historicalData)) {
+      return null;
+    }
+    if (inner[1] != revision) return null;
+    final v = _view(inner);
+    final count = v.getUint16(24, Endian.little);
+    if (count > maxSamples) return null;
+    final end = fixedLen + 3 * count;
+    if (inner.length < end) return null;
+    final samples = Int32List(count);
+    final lead = List<bool>.filled(count, false);
+    final fast = List<bool>.filled(count, false);
+    for (var i = 0; i < count; i++) {
+      final o = fixedLen + 3 * i;
+      final raw =
+          ((inner[o] & 0x03) << 16) | (inner[o + 1] << 8) | inner[o + 2];
+      samples[i] = raw >= 0x20000 ? raw - 0x40000 : raw;
+      lead[i] = (inner[o] & 0x80) != 0;
+      fast[i] = (inner[o] & 0x40) != 0;
+    }
+    return LabradorR16Ecg(
+      packetType: pt,
+      sequence: v.getUint32(3, Endian.little),
+      strapSeconds: v.getUint32(7, Endian.little),
+      subseconds: v.getUint16(11, Endian.little),
+      quality: inner[13],
+      sampleCount: count,
+      samples: samples,
+      leadOn: List.unmodifiable(lead),
+      fastRecovery: List.unmodifiable(fast),
+      tail: Uint8List.fromList(inner.sublist(end)),
+    );
+  }
+
+  /// [parse] over a reassembled frame that passed both CRCs.
+  static LabradorR16Ecg? tryParseFrame(Frame f, {bool allowStored = false}) =>
+      f.decodable ? parse(f.inner, allowStored: allowStored) : null;
+}
