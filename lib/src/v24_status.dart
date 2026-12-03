@@ -149,6 +149,40 @@ class V24Status {
   /// absolute value has no known zero.
   final int stepLikeCounter;
 
+  /// u8 @ inner[31], raw 0-255. Grades the record's own R-R slots
+  /// (inner[19/21/23/25]): the lower it is, the more likely a beat in the
+  /// record is an artefact.
+  ///
+  /// Measured on the 629 distinct parity-corpus records (425 R-R beats; an
+  /// artefact is outside 300-2000 ms or more than 25 % from the median of 9
+  /// neighbouring beats): 8.9 % artefacts at 255, 41 % at 200-254, 52 % at
+  /// 150-199. The corpus holds no value below 179.
+  ///
+  /// Unverified: the firmware's formula, any value below 150, and any HRV
+  /// benefit. The reporter saw no gain over a simple neighbour-median filter.
+  /// Do not read it as a probability or a percentage.
+  final int beatConfidence;
+
+  /// u8 @ inner[27], raw. Mostly 0 in the corpus, with 0x40 / 0x80 seen.
+  /// Individual bit meanings are unknown.
+  final int qualityFlags27;
+
+  /// u8 @ inner[28], raw. Bit 0 is the one measured: in the corpus 47 % of
+  /// beats in records with it set are artefacts against 20 % with it clear.
+  /// 0x20 / 0x40 also occur; their meanings are unknown.
+  final int qualityFlags28;
+
+  /// float32 LE @ inner[32], raw, unit and formula unknown. Tracks motion:
+  /// across the corpus it is finite in every record, median 0.008 and never
+  /// above 0.03 while [activityState] is `still` (79 records), median 0.041
+  /// with 68 % above 0.03 while `wake` (550 records). The corpus has no
+  /// `sleep` or `up` records.
+  ///
+  /// Unverified: the correlation with the live accelerometer, the match with
+  /// the firmware sleep detector's counts, the units. Do not feed it into
+  /// sleep staging. Null when the four bytes are not a finite float.
+  final double? motionIntensityRaw;
+
   const V24Status({
     required this.temperatureCandidateRaw,
     required this.slots,
@@ -157,6 +191,10 @@ class V24Status {
     required this.motionByte,
     required this.sessionClassByte,
     required this.stepLikeCounter,
+    required this.beatConfidence,
+    required this.qualityFlags27,
+    required this.qualityFlags28,
+    required this.motionIntensityRaw,
   });
 
   /// Slots 2 and 3 are both configured on. Configuration only: see
@@ -187,7 +225,8 @@ class V24Status {
           : null;
 }
 
-/// Decode inner[72:92] of a WHOOP 4 **v24** historical record.
+/// Decode inner[72:92] (and the raw beat-quality / motion fields at inner[27:29],
+/// [31] and [32:36]) of a WHOOP 4 **v24** historical record.
 ///
 /// Returns null for anything that is not a 96-byte v24 record, and for a
 /// record whose three control words do not carry the slot indices 0, 1, 2 —
@@ -211,6 +250,7 @@ V24Status? parseV24Status(Uint8List inner) {
   }
   final view =
       inner.buffer.asByteData(inner.offsetInBytes, inner.lengthInBytes);
+  final motion = view.getFloat32(32, Endian.little);
   return V24Status(
     temperatureCandidateRaw: view.getUint16(72, Endian.little),
     slots: List.unmodifiable(slots),
@@ -219,6 +259,10 @@ V24Status? parseV24Status(Uint8List inner) {
     motionByte: inner[85],
     sessionClassByte: inner[87],
     stepLikeCounter: view.getUint32(88, Endian.little),
+    beatConfidence: inner[31],
+    qualityFlags27: inner[27],
+    qualityFlags28: inner[28],
+    motionIntensityRaw: motion.isFinite ? motion : null,
   );
 }
 
