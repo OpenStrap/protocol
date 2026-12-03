@@ -646,14 +646,24 @@ void main() {
       expect(other.decoded['fw_event'], 'FIRMWARE_EVENT_300');
     });
 
-    test('the gen5-scoped ids stay numeric and un-decoded on a gen4 parse', () {
-      // A gen4 event 29 is not a known vocabulary entry — decoding it with
-      // the gen5 body map would turn an unknown byte into a confident wrong
-      // number (a fabricated state of charge, above all).
-      final e = parseEvent(
-          envelopePacket(0x30, EventId.strapConditionReport, conditionBody()))!;
-      expect(e.name, 'EVENT_${EventId.strapConditionReport}');
-      expect(e.decoded, isEmpty);
+    test('STRAP_CONDITION_REPORT(29) decodes the same way on gen4', () {
+      // 50,000 pages behind of a 131,072-page flash: 38.1 %.
+      final pages = 50000;
+      final tenths = pages * 1000 ~/ 131072;
+      final e = parseEvent(envelopePacket(
+          0x30,
+          EventId.strapConditionReport,
+          conditionBody(
+              pagesBehind: pages, backlogTenths: tenths, socTenths: 640)))!;
+      expect(e.name, 'STRAP_CONDITION_REPORT');
+      expect(e.decoded['condition_pages_behind'], pages);
+      expect(e.decoded['condition_backlog'], closeTo(38.1, 1e-9));
+      expect(e.decoded['condition_soc_pct'], closeTo(64.0, 1e-9));
+      expect(e.decoded['condition_charging'], isTrue);
+      expect(e.decoded['condition_wrist_state'], 2);
+    });
+
+    test('the other gen5-scoped ids stay numeric and un-decoded on gen4', () {
       final h = parseEvent(
           envelopePacket(0x30, EventId.hapticsTerminated, [1, 2]))!;
       expect(h.name, 'EVENT_${EventId.hapticsTerminated}');

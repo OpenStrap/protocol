@@ -648,11 +648,11 @@ Uint8List _envelopeBody(Uint8List inner) {
 }
 
 /// Event ids whose names and body decodes are pinned on gen5 hardware only.
-/// On a gen4 link the same id number may mean something else entirely (gen4's
-/// neighbouring 26/27/28 are known, 29 is not), so a gen4 parse keeps these
-/// numeric and un-decoded rather than confidently mislabeled.
+/// On a gen4 link the same id number may mean something else entirely, so a
+/// gen4 parse keeps these numeric and un-decoded rather than confidently
+/// mislabeled. (Event 29 used to be here; it is decoded on both generations
+/// now, see the strapConditionReport case.)
 const Set<int> _kGen5ScopedEventIds = {
-  EventId.strapConditionReport,
   EventId.hapticsTerminated,
   EventId.batteryPackInfo,
   EventId.genericFirmwareEvent,
@@ -717,15 +717,18 @@ EventInfo? parseEvent(
       }
       break;
     case EventId.strapConditionReport:
-      if (gen5ScopedOut) break;
-      // Body: page backlog u32 @0; backlog tenths u16/10 @4; state-of-charge
-      // tenths u16/10 @6; then three single bytes — flash @8, charging @9,
-      // wrist tri-state @10.
+      // Same body on gen4 (WHOOP 4.0, 41.17.6.0) and gen5. Body: page backlog
+      // u32 @0; backlog u16/10 @4; state-of-charge u16/10 @6; then three
+      // single bytes: flash @8, charging @9, wrist tri-state @10.
       //
       // `condition_pages_behind` is the SAME quantity GET_DATA_RANGE reports
-      // as `pages_behind`: a modular PAGE span from trim to write (~15
-      // records/page nominal), never a packet or record count. This event
-      // volunteers it live, so a host can watch the backlog without polling.
+      // as `pages_behind`: a modular PAGE span from trim to write, never a
+      // packet or record count. This event volunteers it live, so a host can
+      // watch the backlog without polling.
+      //
+      // `condition_backlog` is that page count as a percent of a 131,072-page
+      // flash: u16@4 == floor(u32@0 * 1000 / 131072) on every gen4 report
+      // checked. It is a fill level, not a record count.
       //
       // Every field is length-gated on its own so a short frame yields the
       // prefix it really carried rather than nothing (or garbage).
@@ -1036,6 +1039,9 @@ CmdResponse? parseCommandResponse(Uint8List inner,
     //   body[0]                        revision = 1
     //   body[1][5][9][13][17][21][25][29]  u32 RawOldPage, ReadPage,
     //     WritePage, TrimPage, WrapCount, TotalPages, UsedRecords, FreeRecords
+    //   FreeRecords = 10 * (TotalPages - ((WritePage - TrimPage) mod
+    //   TotalPages)): 10 records per free page in this count, so the pending
+    //   page count is derivable without a second read.
     //   body[33],[37] (sec, subsec) oldest   body[41],[45] trim
     //   body[49],[53] current read           body[57],[61] newest
     // The old code walked a 4-byte grid from payload[0] looking for plausible

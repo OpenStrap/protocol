@@ -375,8 +375,9 @@ class EventId {
   /// Live strap-condition telemetry the band volunteers: how far the host is
   /// behind flash, plus charge/wear condition.
   /// The page backlog it reports is the same quantity as GET_DATA_RANGE's
-  /// `pages_behind` — a modular PAGE span (~15 records/page nominal),
-  /// never a packet count.
+  /// `pages_behind` — a modular PAGE span (the GET_DATA_RANGE FreeRecords
+  /// count uses 10 records per page), never a packet count. Decoded on
+  /// both gen4 and gen5.
   static const int strapConditionReport = 29;
   // Optical / accel front-end saturation warnings.
   //
