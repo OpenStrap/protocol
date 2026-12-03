@@ -1023,7 +1023,8 @@ Uint8List cmdLabradorFiltered(int seq, bool on,
 /// built: no other arg value, and no way to turn the stream off, has been
 /// observed. Unverified: other firmware than 50.40.1.0, the battery cost of
 /// 500 Hz sampling (1.5 kB/s raw), and what a rejected 126 looks like. Use it
-/// for a bounded foreground reading and stop with the 124 stop op.
+/// for a bounded foreground reading only. That 124 stop (or any other
+/// command) ends this stream has not been verified.
 Uint8List cmdLabradorLiveRawEcg(int seq,
         {BandProfile profile = BandProfile.gen5}) =>
     buildCommand(seq, Cmd.labradorLiveRawEcg,
