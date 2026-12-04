@@ -281,6 +281,7 @@ void main() {
     final frame = buildFrame(r17Inner(totalLen: 28, strapSeconds: 1790000000),
         profile: BandProfile.gen5);
     final d = decodeFrame(parseFrame(frame, profile: BandProfile.gen5)!, profile: BandProfile.gen5);
-    expect(d.kind, isNot('realtime_hr'));
+    expect(d.kind, 'data_record');
+    expect(d.fields['rec_type'], 17);
   });
 }
