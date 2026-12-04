@@ -114,6 +114,113 @@ void main() {
     });
   });
 
+  group('v24 beat confidence and motion on the real corpus', () {
+    // Distinct records in time order; beats are the i16 R-R slots at
+    // inner[19/21/23/25] (zero = empty). Artefact: outside 300-2000 ms or more
+    // than 25 % from the median of 9 neighbouring beats.
+    late List<Uint8List> distinct;
+    late List<(int, int)> beats; // (record index, rr)
+    late List<bool> artefact;
+    setUpAll(() {
+      int u16(Uint8List b, int o) => b[o] | (b[o + 1] << 8);
+      int u32(Uint8List b, int o) => u16(b, o) | (u16(b, o + 2) << 16);
+      distinct = [
+        for (final k in {for (final b in records) b.join(','): b}.values) k
+      ]..sort((a, b) {
+          final c = u32(a, 7) - u32(b, 7);
+          return c != 0 ? c : u16(a, 11) - u16(b, 11);
+        });
+      beats = [];
+      for (var i = 0; i < distinct.length; i++) {
+        for (final o in [19, 21, 23, 25]) {
+          var v = u16(distinct[i], o);
+          if (v >= 0x8000) v -= 0x10000;
+          if (v > 0) beats.add((i, v));
+        }
+      }
+      final rr = [for (final b in beats) b.$2];
+      artefact = [
+        for (var k = 0; k < rr.length; k++)
+          () {
+            final w = rr.sublist(k - 4 < 0 ? 0 : k - 4,
+                k + 5 > rr.length ? rr.length : k + 5)
+              ..sort();
+            final m = w[w.length ~/ 2];
+            return rr[k] < 300 || rr[k] > 2000 || (rr[k] - m).abs() > 0.25 * m;
+          }()
+      ];
+    });
+
+    (int, int) share(bool Function(V24Status) pick) {
+      var art = 0, n = 0;
+      for (var k = 0; k < beats.length; k++) {
+        if (!pick(parseV24Status(distinct[beats[k].$1])!)) continue;
+        n++;
+        if (artefact[k]) art++;
+      }
+      return (art, n);
+    }
+
+    test('425 beats; artefact share by beatConfidence bin', () {
+      expect(beats.length, 425);
+      expect(share((s) => s.beatConfidence == 255), (8, 90)); // 8.9 %
+      expect(
+          share((s) => s.beatConfidence >= 200 && s.beatConfidence <= 254),
+          (127, 310)); // 41 %
+      expect(
+          share((s) => s.beatConfidence >= 150 && s.beatConfidence <= 199),
+          (13, 25)); // 52 %
+      expect(share((s) => s.beatConfidence < 150), (0, 0));
+    });
+
+    test('quality flag byte 28 bit 0: set vs clear artefact share', () {
+      expect(share((s) => s.qualityFlags28 & 1 == 1), (108, 229)); // 47 %
+      expect(share((s) => s.qualityFlags28 & 1 == 0), (40, 196)); // 20 %
+    });
+
+    test('the raw fields are read from inner[27], [28], [31]', () {
+      for (final b in records) {
+        final s = parseV24Status(b)!;
+        expect(s.qualityFlags27, b[27]);
+        expect(s.qualityFlags28, b[28]);
+        expect(s.beatConfidence, b[31]);
+      }
+      expect(
+          parseV24Status(_with(records.first, {31: 7}))!.beatConfidence, 7);
+    });
+
+    test('motion intensity: still median 0.008, none above 0.03; wake 0.041',
+        () {
+      double median(List<double> v) {
+        final s = [...v]..sort();
+        return s[s.length ~/ 2];
+      }
+
+      final still = <double>[], wake = <double>[];
+      for (final b in distinct) {
+        final s = parseV24Status(b)!;
+        expect(s.motionIntensityRaw, isNotNull);
+        (s.activityState == V24ActivityState.still
+                ? still
+                : s.activityState == V24ActivityState.wake
+                    ? wake
+                    : throw StateError('corpus has only still and wake'))
+            .add(s.motionIntensityRaw!);
+      }
+      expect((still.length, wake.length), (79, 550));
+      expect(median(still), closeTo(0.008, 0.0005));
+      expect(still.where((v) => v > 0.03), isEmpty);
+      expect(median(wake), closeTo(0.041, 0.0005));
+      expect(wake.where((v) => v > 0.03).length / wake.length,
+          closeTo(0.68, 0.005));
+    });
+
+    test('a non-finite float at inner[32] is null, not a number', () {
+      final nan = _with(records.first, {32: 0, 33: 0, 34: 0xc0, 35: 0x7f});
+      expect(parseV24Status(nan)!.motionIntensityRaw, isNull);
+    });
+  });
+
   group('v24 tail — states the corpus does not contain', () {
     test('slots 2 and 3 configured on', () {
       // Drive codes 11/6: live R11 showed slot 2 drive 12750 and slot 3 drive
@@ -206,6 +313,10 @@ void main() {
           motionByte: s.motionByte,
           sessionClassByte: s.sessionClassByte,
           stepLikeCounter: s.stepLikeCounter,
+          beatConfidence: s.beatConfidence,
+          qualityFlags27: s.qualityFlags27,
+          qualityFlags28: s.qualityFlags28,
+          motionIntensityRaw: s.motionIntensityRaw,
         );
         expect(short.slotsConfiguredOn, isNull, reason: '$n slots');
         expect(short.percentLikeValue, isNull, reason: '$n slots');
