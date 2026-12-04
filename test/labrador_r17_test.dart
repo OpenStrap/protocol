@@ -276,4 +276,11 @@ void main() {
       expect(LabradorR17.parse(r17Inner(reserved: 9))!.reserved, 9);
     });
   });
+
+  test('short 0x2B R17 frame is not decoded as compact realtime hr', () {
+    final frame = buildFrame(r17Inner(totalLen: 28, strapSeconds: 1790000000),
+        profile: BandProfile.gen5);
+    final d = decodeFrame(parseFrame(frame, profile: BandProfile.gen5)!, profile: BandProfile.gen5);
+    expect(d.kind, isNot('realtime_hr'));
+  });
 }
