@@ -73,7 +73,9 @@ class Huami2021FetchStart {
   final int expected;
   final DateTime roundStart;
 
-  bool get ok => status == 0x01;
+  /// False for a bad status or an implausible date (roundStart then is the
+  /// 1970 placeholder and must not stamp any samples).
+  bool get ok => status == 0x01 && roundStart.year >= 2000 && roundStart.year <= 2100;
   bool get hasData => ok && expected > 0;
 }
 
@@ -105,8 +107,10 @@ Huami2021FetchStart? parseHuami2021FetchStart(Uint8List b) {
       second <= 59 &&
       year >= 2000 &&
       year <= 2100;
+  final dt = DateTime(year, month, day, hour, minute, second);
+  // Feb 31 etc. pass the field checks but normalise into the next month.
   final roundStart =
-      plausible ? DateTime(year, month, day, hour, minute, second) : DateTime(1970);
+      plausible && dt.month == month && dt.day == day ? dt : DateTime(1970);
   return Huami2021FetchStart(status: status, expected: expected, roundStart: roundStart);
 }
 
