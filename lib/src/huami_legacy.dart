@@ -97,7 +97,18 @@ const int kHuamiMaxFetchCount = 129600;
   if (count > kHuamiMaxFetchCount) return null;
   if (b.length < 15) return null;
   final tz = b[14] >= 0x80 ? b[14] - 0x100 : b[14];
-  final wall = DateTime.utc(b[7] | (b[8] << 8), b[9], b[10], b[11], b[12], b[13]);
+  final year = b[7] | (b[8] << 8);
+  final wall = DateTime.utc(year, b[9], b[10], b[11], b[12], b[13]);
+  // an unclocked band sends zeros; month 13 / feb 31 would silently roll over.
+  if (year < 2000 ||
+      year > 2100 ||
+      wall.month != b[9] ||
+      wall.day != b[10] ||
+      wall.hour != b[11] ||
+      wall.minute != b[12] ||
+      wall.second != b[13]) {
+    return null;
+  }
   return (
     count: count,
     startSec: wall.millisecondsSinceEpoch ~/ 1000 - tz * 15 * 60,
