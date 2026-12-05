@@ -83,7 +83,6 @@ List<Huami2021Sample> _parseAbsolute6(Uint8List data, String metric) {
     final sec = _u32(data, i);
     if (sec < 1600000000 || sec > 2000000000) continue;
     final value = _u8(data, i + 5);
-    if (sec < 1600000000 || sec > 2000000000) continue;
     if (value != 0xff && value > 0) {
       out.add(Huami2021Sample(metric, sec * 1000, value.toDouble()));
     }
