@@ -300,6 +300,11 @@ void main() {
       final r = parseCommandResponse(cmdResponse(
           Cmd.setAlarmTime, [1, 0x0a, 0x00, 0x00, 0x66, 0x00, 0x00]))!;
       expect(r.decoded.containsKey('alarm_status'), isFalse);
+      // status-shaped body with trailing bytes but no epoch keeps its status
+      final s = parseCommandResponse(
+          cmdResponse(Cmd.setAlarmTime, [1, 10, 0, 0, 0, 0, 0]))!;
+      expect(s.decoded['alarm_status'], 10);
+      expect(r.decoded.containsKey('alarm_status'), isFalse);
     });
 
     test('an unrecognised response revision does not suppress the status', () {

@@ -973,7 +973,8 @@ CmdResponse? parseCommandResponse(Uint8List inner,
     final echoLayout = op == Cmd.setAlarmTime &&
         !profile.isGen5 &&
         payload.length >= 7 &&
-        payload[2] == 1;
+        payload[2] == 1 &&
+        u32(payload, 3) >= 1500000000; // plausible unix time (2017+)
     if (payload.length >= 4 && !echoLayout) {
       final code = payload[3];
       dec['alarm_status'] = code;

@@ -542,6 +542,9 @@ class HapticsTermination {
 /// must check both. A response can carry SUCCESS as its outer result and still
 /// report here that the alarm was refused, which is the whole reason the byte
 /// exists: it is the only place the strap says *why*.
+///
+/// Exception: a gen4 SET reply that echoes the stored epoch (rev 1, plausible
+/// u32 at payload[3]) has no status byte; `alarm_status` is then absent.
 class AlarmStatus {
   static const int unknown = 0;
   static const int validInputPattern = 1;
