@@ -313,4 +313,44 @@ void main() {
       }
     });
   });
+
+  test('absolute-6 records and workouts outside the plausible time window are dropped', () {
+    Uint8List rec(int sec) => Uint8List.fromList(
+        [sec & 255, (sec >> 8) & 255, (sec >> 16) & 255, (sec >> 24) & 255, 0, 60]);
+    expect(parseHuami2021Hrv(rec(0)), isEmpty);
+    expect(parseHuami2021Hrv(rec(0xFFFFFFFF)), isEmpty);
+    expect(parseHuami2021Hrv(rec(1700000000)), hasLength(1));
+    Uint8List le(int sec, int len, [int at = 0]) {
+      final b = Uint8List(len);
+      for (var k = 0; k < 4; k++) {
+        b[at + k] = (sec >> (8 * k)) & 255;
+      }
+      return b;
+    }
+
+    for (final bad in [0, 0xFFFFFFFF]) {
+      final rr = le(bad, 8)..[5] = 15;
+      expect(parseHuami2021RespiratoryRate(rr), isEmpty);
+      final spot = Uint8List(66)..[0] = 2;
+      spot.setRange(1, 5, le(bad, 4));
+      spot[5] = 97;
+      expect(parseHuami2021Spo2Spot(spot), isEmpty);
+      final sleep = Uint8List(31)..[0] = 2;
+      sleep.setRange(1, 5, le(bad, 4));
+      sleep[5] = 97;
+      expect(parseHuami2021Spo2Sleep(sleep), isEmpty);
+      final sdnn = le(bad, 9)..[5] = 100;
+      expect(parseHuami2021HrvSdnn(sdnn), isEmpty);
+    }
+    final ok = le(1700000000, 8)..[5] = 15;
+    expect(parseHuami2021RespiratoryRate(ok), hasLength(1));
+    final okSdnn = le(1700000000, 9)..[5] = 100;
+    expect(parseHuami2021HrvSdnn(okSdnn), hasLength(1));
+
+    // workout: field 2 submessage { field 1 varint start }
+    Uint8List wk(List<int> varint) =>
+        Uint8List.fromList([0, 0, 0x12, varint.length + 1, 0x08, ...varint]);
+    expect(parseHuami2021Workouts(wk([0x80, 0xBC, 0xC1, 0x96, 0x0F])), isEmpty); // 4e9
+    expect(parseHuami2021Workouts(wk([0x80, 0xAC, 0xE3, 0xC3, 0x03])), isEmpty); // 1e9
+  });
 }

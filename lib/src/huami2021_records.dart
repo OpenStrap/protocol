@@ -81,6 +81,7 @@ List<Huami2021Sample> _parseAbsolute6(Uint8List data, String metric) {
   final out = <Huami2021Sample>[];
   for (var i = 0; i + 6 <= data.length; i += 6) {
     final sec = _u32(data, i);
+    if (sec < 1600000000 || sec > 2000000000) continue;
     final value = _u8(data, i + 5);
     if (value != 0xff && value > 0) {
       out.add(Huami2021Sample(metric, sec * 1000, value.toDouble()));
@@ -146,6 +147,7 @@ List<Huami2021Sample> parseHuami2021RespiratoryRate(Uint8List data) {
   final out = <Huami2021Sample>[];
   for (var i = 0; i + 8 <= data.length; i += 8) {
     final sec = _u32(data, i);
+    if (sec < 1600000000 || sec > 2000000000) continue;
     final value = _u8(data, i + 5);
     if (value != 0xff && value > 0) {
       out.add(Huami2021Sample('respiratory_rate', sec * 1000, value.toDouble()));
@@ -173,6 +175,7 @@ List<Huami2021Sample> parseHuami2021Spo2Spot(Uint8List data) {
   final out = <Huami2021Sample>[];
   for (var i = 1; i + _spo2SpotRecordSize <= data.length; i += _spo2SpotRecordSize) {
     final sec = _u32(data, i);
+    if (sec < 1600000000 || sec > 2000000000) continue;
     var value = _u8(data, i + 4);
     if (value >= 128) value -= 128;
     if (value < 1 || value > 100) continue;
@@ -190,6 +193,7 @@ List<Huami2021Sample> parseHuami2021Spo2Sleep(Uint8List data) {
   final out = <Huami2021Sample>[];
   for (var i = 1; i + _spo2SleepRecordSize <= data.length; i += _spo2SleepRecordSize) {
     final sec = _u32(data, i);
+    if (sec < 1600000000 || sec > 2000000000) continue;
     final pct = _u8(data, i + 4);
     if (pct >= 1 && pct <= 100) {
       out.add(Huami2021Sample('spo2_sleep', sec * 1000, pct.toDouble()));
@@ -210,6 +214,7 @@ List<Huami2021Sample> parseHuami2021HrvSdnn(Uint8List data) {
   final out = <Huami2021Sample>[];
   for (var i = 0; i + 9 <= data.length; i += 9) {
     final sec = _u32(data, i);
+    if (sec < 1600000000 || sec > 2000000000) continue;
     final raw = _u32(data, i + 5);
     if (raw != 0 && raw != 0xFFFFFFFF) {
       out.add(Huami2021Sample('hrv_sdnn', sec * 1000, raw / 100.0));
@@ -398,7 +403,7 @@ List<Huami2021Workout> parseHuami2021Workouts(Uint8List data) {
       return out;
     }
 
-    if (startSec != null && startSec! >= 1000000000) {
+    if (startSec != null && startSec! >= 1600000000 && startSec! <= 2000000000) {
       out.add(Huami2021Workout(
         startMs: startSec! * 1000,
         durationSec: durationSec ?? 0,
