@@ -72,7 +72,11 @@ void main() {
         () {
       final b = Uint8List.fromList(
           [0x10, 0x01, 0x01, 1, 0, 0, 0, 0xEA, 0x07, 13, 32, 24, 60, 60]);
-      expect(parseHuami2021FetchStart(b)!.roundStart, DateTime(1970));
+      final r = parseHuami2021FetchStart(b)!;
+      expect(r.roundStart, DateTime(1970));
+      // a 1970 round start must never read as a usable round
+      expect(r.ok, isFalse);
+      expect(r.hasData, isFalse);
     });
 
     test('a non-success status is not hasData', () {
