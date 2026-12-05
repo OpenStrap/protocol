@@ -309,8 +309,7 @@ void main() {
         [0x00, 0x80, 0x12, 0x98, 0xf8, ...List.filled(7, 0xff), 0x01, 1, 2, 3],
         [0x00, 0x80, 0x12, 0xf5, ...List.filled(8, 0xff), 0x01],
       ]) {
-        expect(() => parseHuami2021Workouts(Uint8List.fromList(b)),
-            returnsNormally);
+        expect(parseHuami2021Workouts(Uint8List.fromList(b)), isEmpty);
       }
     });
   });

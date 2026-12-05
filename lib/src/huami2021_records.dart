@@ -308,7 +308,7 @@ void _walkProtobuf(Uint8List data, int start, int end,
       case 2: // length-delimited
         final lenRead = _varint(data, i, end);
         final contentStart = lenRead.next;
-        if (lenRead.value < 0 || contentStart + lenRead.value > end) {
+        if (lenRead.value < 0 || lenRead.value > end - contentStart) {
           throw const _HuamiProtobufTruncated();
         }
         onField(fieldNo, wireType, contentStart, lenRead.value);
@@ -358,7 +358,7 @@ List<Huami2021Workout> parseHuami2021Workouts(Uint8List data) {
             final lenRead = _varint(data, i);
             final contentStart = lenRead.next;
             final contentEnd = contentStart + lenRead.value;
-            if (lenRead.value < 0 || contentEnd > data.length) throw const _HuamiProtobufTruncated();
+            if (lenRead.value < 0 || lenRead.value > data.length - contentStart) throw const _HuamiProtobufTruncated();
             if (fieldNo == 2) {
               _walkProtobuf(data, contentStart, contentEnd, (f, w, o, l) {
                 if (f == 1 && w == 0) startSec = _varintFieldValue(data, o, l);
