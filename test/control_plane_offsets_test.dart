@@ -96,8 +96,8 @@ void main() {
     test('gen4 (0x0B) sub-seconds: second u32, 1/32768 s, emitted only < 32768',
         () {
       // Body bytes of a real WHOOP 4.0 reply: sec 0x6af4a5dc, subsec 0x0248.
-      final real = parseCommandResponse(cmdResponse(Cmd.getClock,
-          [0xdc, 0xa5, 0xf4, 0x6a, 0x48, 0x02, 0x00, 0x00]))!;
+      final real = parseCommandResponse(cmdResponse(
+          Cmd.getClock, [0xdc, 0xa5, 0xf4, 0x6a, 0x48, 0x02, 0x00, 0x00]))!;
       expect(real.decoded['clock_epoch'], 0x6af4a5dc);
       expect(real.decoded['clock_subsec'], 584);
       final r = parseCommandResponse(
@@ -119,8 +119,8 @@ void main() {
         () {
       // [rev=1][u32 sec][u16 subsec] plus two trailing bytes: enough length for
       // the gen4 u32 read, which is not this reply's layout.
-      final r = parseCommandResponse(cmdResponse(Cmd.getClockGen5,
-          [1, ...le32(1786000000), 0x48, 0x02, 0x00, 0x00]))!;
+      final r = parseCommandResponse(cmdResponse(
+          Cmd.getClockGen5, [1, ...le32(1786000000), 0x48, 0x02, 0x00, 0x00]))!;
       expect(r.decoded['clock_epoch'], 1786000000);
       expect(r.decoded.containsKey('clock_subsec'), isFalse);
     });
@@ -295,6 +295,33 @@ void main() {
       expect(r['alarm_status_name'], 'invalid_alarm_id');
     });
 
+    test('gen4 SET reply echoing the epoch has no status byte', () {
+      // epoch low byte 0x0a would otherwise read as invalid_alarm_time
+      final r = parseCommandResponse(cmdResponse(
+          Cmd.setAlarmTime, [1, 0x0a, 0x00, 0x00, 0x66, 0x00, 0x00]))!;
+      expect(r.decoded.containsKey('alarm_status'), isFalse);
+      // status-shaped body with trailing bytes but no epoch keeps its status
+      final s = parseCommandResponse(
+          cmdResponse(Cmd.setAlarmTime, [1, 10, 0, 0, 0, 0, 0]))!;
+      expect(s.decoded['alarm_status'], 10);
+    });
+
+    test('echo guard: gen5 keeps status, threshold boundary is inclusive', () {
+      // same echo-shaped bytes on gen5 are a real status layout
+      final g5 = parseCommandResponse(
+          cmdResponse(
+              Cmd.setAlarmTime, [1, 0x0a, 0x00, 0x00, 0x66, 0x00, 0x00]),
+          profile: BandProfile.gen5)!;
+      expect(g5.decoded['alarm_status'], 10);
+      // 1500000000 = 0x59682F00 -> echo; one below -> status kept
+      final at = parseCommandResponse(
+          cmdResponse(Cmd.setAlarmTime, [1, 0x00, 0x2f, 0x68, 0x59, 0, 0]))!;
+      expect(at.decoded.containsKey('alarm_status'), isFalse);
+      final below = parseCommandResponse(
+          cmdResponse(Cmd.setAlarmTime, [1, 0xff, 0x2e, 0x68, 0x59, 0, 0]))!;
+      expect(below.decoded['alarm_status'], 0xff);
+    });
+
     test('an unrecognised response revision does not suppress the status', () {
       // The SET reply's revision byte reads 3, but it is not a gate: a strap
       // answering with another revision still put the status where it goes.
@@ -334,7 +361,8 @@ void main() {
       Map<String, dynamic> get4(int activeFlag) => parseCommandResponse(
             cmdResponse(Cmd.getAlarmTime,
                 [0x04, activeFlag, ...le32(1786000000), ...le16(0)]),
-          )!.decoded;
+          )!
+              .decoded;
       expect(get4(1)['alarm_active'], isTrue);
       expect(get4(1)['alarm_epoch'], 1786000000);
       expect(get4(0)['alarm_active'], isFalse);
@@ -373,8 +401,8 @@ void main() {
       // semantics are unconfirmed on gen4, so gating it would silently drop
       // valid alarm reads rather than risk a stale one.
       final body = [0x04, 1, ...le32(1786000000), ...le16(0)];
-      final r = parseCommandResponse(
-          cmdResponse(Cmd.getAlarmTime, body, status: 0))!;
+      final r =
+          parseCommandResponse(cmdResponse(Cmd.getAlarmTime, body, status: 0))!;
       expect(r.decoded['alarm_epoch'], 1786000000);
       expect(r.decoded['alarm_active'], isTrue);
     });
@@ -394,7 +422,8 @@ void main() {
       }
     });
 
-    test('GET_BODY_LOCATION_AND_STATUS: gen5 a success outer status still '
+    test(
+        'GET_BODY_LOCATION_AND_STATUS: gen5 a success outer status still '
         'decodes normally', () {
       final body = [0x01, 0x00, 0xFF, 0x07];
       final r = parseCommandResponse(
@@ -461,8 +490,8 @@ void main() {
     });
 
     test('a declared length longer than the frame is clamped, not thrown', () {
-      final e = parseEvent(envelopePacket(0x30, EventId.setRtc, [0xAA],
-          declaredLen: 64))!;
+      final e = parseEvent(
+          envelopePacket(0x30, EventId.setRtc, [0xAA], declaredLen: 64))!;
       expect(e.body, [0xAA]);
     });
 
@@ -583,10 +612,10 @@ void main() {
     });
 
     test('HAPTICS_TERMINATED(100) separates expiry, error and dismissal', () {
-      Map<String, dynamic> terminated(int code) => parseEvent(
-              envelopePacket(0x30, EventId.hapticsTerminated, [1, code]),
-              profile: BandProfile.gen5)!
-          .decoded;
+      Map<String, dynamic> terminated(int code) =>
+          parseEvent(envelopePacket(0x30, EventId.hapticsTerminated, [1, code]),
+                  profile: BandProfile.gen5)!
+              .decoded;
 
       expect(terminated(0)['haptics_termination'], 'expired');
       expect(terminated(1)['haptics_termination'], 'error');
@@ -664,8 +693,8 @@ void main() {
     });
 
     test('the other gen5-scoped ids stay numeric and un-decoded on gen4', () {
-      final h = parseEvent(
-          envelopePacket(0x30, EventId.hapticsTerminated, [1, 2]))!;
+      final h =
+          parseEvent(envelopePacket(0x30, EventId.hapticsTerminated, [1, 2]))!;
       expect(h.name, 'EVENT_${EventId.hapticsTerminated}');
       expect(h.decoded, isEmpty);
     });
@@ -739,8 +768,7 @@ void main() {
 
     test(
         'a caller that only flushes on hasCompletedRun keeps a 4-chunk line '
-        'whole, even though every add() returns false on a fresh instance',
-        () {
+        'whole, even though every add() returns false on a fresh instance', () {
       // add() returning false on the very first chunk into a fresh instance
       // used to be indistinguishable from a real gap. A caller that flushed
       // on every `false` (the old documented contract) reset _lastIndex each
