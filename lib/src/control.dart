@@ -1591,7 +1591,10 @@ Decoded _decodeDataRecord(Uint8List inner,
     }
   }
   // Compact realtime stream (small packet).
-  if (inner.length < 64 && !historical) {
+  // only a real 0x28 packet has this layout; a short 0x2B (e.g. R17) is not hr
+  if (inner.length < 64 &&
+      !historical &&
+      inner[0] == PacketType.realtimeData) {
     if (recType == 2) {
       final v2 = parseRealtimeHrV2(inner);
       // rev 2 is every real 0x28 packet, and it keeps the compact layout's
