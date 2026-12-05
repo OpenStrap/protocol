@@ -107,8 +107,10 @@ Huami2021FetchStart? parseHuami2021FetchStart(Uint8List b) {
       second <= 59 &&
       year >= 2000 &&
       year <= 2100;
+  final dt = DateTime(year, month, day, hour, minute, second);
+  // Feb 31 etc. pass the field checks but normalise into the next month.
   final roundStart =
-      plausible ? DateTime(year, month, day, hour, minute, second) : DateTime(1970);
+      plausible && dt.month == month && dt.day == day ? dt : DateTime(1970);
   return Huami2021FetchStart(status: status, expected: expected, roundStart: roundStart);
 }
 

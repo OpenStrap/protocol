@@ -79,6 +79,14 @@ void main() {
       expect(r.hasData, isFalse);
     });
 
+    test('feb 31 is rejected, not normalised into march', () {
+      final b = Uint8List.fromList(
+          [0x10, 0x01, 0x01, 1, 0, 0, 0, 0xEA, 0x07, 2, 31, 1, 1, 1]);
+      final r = parseHuami2021FetchStart(b)!;
+      expect(r.ok, isFalse);
+      expect(r.roundStart, DateTime(1970));
+    });
+
     test('a non-success status is not hasData', () {
       final b = Uint8List.fromList(
           [0x10, 0x01, 0x02, 5, 0, 0, 0, 0xEA, 0x07, 1, 1, 0, 0, 0]);
