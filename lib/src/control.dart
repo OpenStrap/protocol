@@ -966,7 +966,15 @@ CmdResponse? parseCommandResponse(Uint8List inner,
     // The revision byte at body 0 is read but NOT gated on: it reads 3 for
     // SET and 2 for RUN, and a strap answering with a revision we do not
     // recognise still put a status byte where the status byte goes.
-    if (payload.length >= 4) {
+    //
+    // gen4's real SET reply is `[rev=1][u32 epoch LE][u16]` from body 0: the
+    // byte at payload[3] is the epoch's low byte, not a status, so no status
+    // is emitted for that layout.
+    final echoLayout = op == Cmd.setAlarmTime &&
+        !profile.isGen5 &&
+        payload.length >= 7 &&
+        payload[2] == 1;
+    if (payload.length >= 4 && !echoLayout) {
       final code = payload[3];
       dec['alarm_status'] = code;
       dec['alarm_status_name'] = AlarmStatus.name(code);

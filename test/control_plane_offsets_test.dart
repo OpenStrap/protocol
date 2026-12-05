@@ -295,6 +295,13 @@ void main() {
       expect(r['alarm_status_name'], 'invalid_alarm_id');
     });
 
+    test('gen4 SET reply echoing the epoch has no status byte', () {
+      // epoch low byte 0x0a would otherwise read as invalid_alarm_time
+      final r = parseCommandResponse(cmdResponse(
+          Cmd.setAlarmTime, [1, 0x0a, 0x00, 0x00, 0x66, 0x00, 0x00]))!;
+      expect(r.decoded.containsKey('alarm_status'), isFalse);
+    });
+
     test('an unrecognised response revision does not suppress the status', () {
       // The SET reply's revision byte reads 3, but it is not a gate: a strap
       // answering with another revision still put the status where it goes.
