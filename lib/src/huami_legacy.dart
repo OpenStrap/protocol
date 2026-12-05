@@ -101,6 +101,7 @@ const int kHuamiMaxFetchCount = 129600;
   final wall = DateTime.utc(year, b[9], b[10], b[11], b[12], b[13]);
   // an unclocked band sends zeros; month 13 / feb 31 would silently roll over.
   if (year < 2000 ||
+      year > 2100 ||
       wall.month != b[9] ||
       wall.day != b[10] ||
       wall.hour != b[11] ||
