@@ -34,6 +34,7 @@
 
 import 'dart:typed_data';
 
+import 'constants.dart' show PacketType;
 import 'records.dart' show kMinRrMs, kMaxRrMs;
 
 ByteData _view(Uint8List b) =>
@@ -1869,6 +1870,8 @@ const List<Gen5RecordDecoder> kGen5HistoricalDecoders = [
 /// those, exactly like `parseR24`'s null contract.
 Gen5HistoricalRecord? parseGen5Historical(Uint8List inner) {
   if (inner.length < 11) return null; // shorter than the shared header itself
+  // inner[1] is the sequence byte on a control frame; same trap parseR24 gates.
+  if (inner[0] != PacketType.historicalData) return null;
 
   if (_v21Decoder.matches(inner)) return _v21Decoder.decode(inner);
 
