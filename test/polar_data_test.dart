@@ -210,4 +210,38 @@ void main() {
     expect(kPolarAutosFile.hasMatch('AUTOS7.BPB'), isFalse);
     expect(isPolarActivityFile('ASAMPL0.BPB'), isTrue);
   });
+
+  group('damage is damage, not absence', () {
+    test('a day that is not in its month is rejected', () {
+      expect(parsePolarDailySummary([..._m(1, _date(2026, 2, 31)), ..._v(2, 100)]),
+          isNull);
+      expect(parsePolarDailySummary([..._m(1, _date(2026, 2, 28)), ..._v(2, 100)]),
+          isNotNull);
+    });
+
+    test('a recovery date that is present but impossible rejects the file', () {
+      expect(parsePolarNightlyRecovery([..._v(4, 3), ..._m(20, _date(2026, 4, 31))]),
+          isNull);
+      expect(parsePolarNightlyRecovery([..._v(4, 3)]), isNotNull);
+    });
+
+    test('a class time that is present but damaged rejects the summary', () {
+      final bad = [..._m(1, _date(2026, 12, 5)), ..._m(7, [..._m(2, [0x08])])];
+      expect(parsePolarDailySummary(bad), isNull);
+    });
+
+    test('a PPI run with beats but no time rejects the file', () {
+      final ppiBody = [..._packed(1, [2]), ..._packed(2, [0]), ..._packed(3, [0])];
+      final b = [
+        ..._m(1, _date(2026, 12, 5)),
+        ..._m(3, [..._v(1, 1), ..._m(3, ppiBody)]),
+      ];
+      expect(parsePolarAutoSamples(b), isNull);
+      // no beats at all is a recording with nothing in it, which is fine
+      expect(
+          parsePolarAutoSamples(
+              [..._m(1, _date(2026, 12, 5)), ..._m(3, _v(1, 1))]),
+          isNotNull);
+    });
+  });
 }

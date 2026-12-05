@@ -219,4 +219,25 @@ void main() {
     expect(pftpUserIdHasMaster([]), isFalse);
     expect(pftpUserIdHasMaster([0x08]), isNull); // truncated
   });
+
+  test('a device that never says last cannot grow the buffer without end', () {
+    final r = PftpReassembler();
+    final chunk = List<int>.filled(19, 7);
+    var seq = 0;
+    var first = true;
+    var res = PftpFeed.more;
+    for (var i = 0; i < kPftpMaxMessageBytes ~/ 19 + 2 && res == PftpFeed.more; i++) {
+      final h = (first ? 0 : 1) | (3 << 1) | (seq << 4);
+      res = r.feed([h, ...chunk]);
+      seq = (seq + 1) & 0x0F;
+      first = false;
+    }
+    expect(res, PftpFeed.broken);
+  });
+
+  test('a user id whose field 1 is not a varint has no master id', () {
+    expect(pftpUserIdHasMaster([0x0A, 0x01, 0x00]), isFalse);
+    expect(pftpUserIdHasMaster(pftpUserIdentifier(DateTime.utc(2026, 12, 5))),
+        isTrue);
+  });
 }

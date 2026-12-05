@@ -30,6 +30,8 @@
 import 'dart:convert';
 import 'dart:typed_data';
 
+import 'pb_lite.dart' show pbFields;
+
 /// The PFTP operation commands (`PbPFtpOperation.command`).
 const int kPftpCmdGet = 0;
 const int kPftpCmdPut = 1;
@@ -125,7 +127,12 @@ enum PftpFeed {
 
 /// Reassembles ONE response message from its packets. One instance per
 /// request; do not reuse it.
+/// The most a reassembled response may grow to. A device that keeps saying
+/// "more" never fills memory; the session is broken instead.
+const int kPftpMaxMessageBytes = 4 * 1024 * 1024;
+
 class PftpReassembler {
+  int _size = 0;
   final BytesBuilder _buf = BytesBuilder(copy: false);
   int _expectSeq = 0;
   bool _first = true;
@@ -151,6 +158,8 @@ class PftpReassembler {
     switch (status) {
       case kPftpStatusMore:
       case kPftpStatusLast:
+        _size += packet.length - 1;
+        if (_size > kPftpMaxMessageBytes) return PftpFeed.broken;
         _buf.add(packet.sublist(1));
         if (status == kPftpStatusMore) return PftpFeed.more;
         _message = _buf.toBytes();
@@ -211,7 +220,10 @@ Uint8List pftpUserIdentifier(DateTime now) => Uint8List.fromList(<int>[
 /// which is how the device says first-time-use is done. False for a file with
 /// none; null when [bytes] is not a message at all.
 bool? pftpUserIdHasMaster(List<int> bytes) {
-  return pftpTopLevelFields(bytes)?.contains(1);
+  final f = pbFields(bytes);
+  if (f == null) return null;
+  // Field 1 must be a varint: a length-delimited field 1 is not an identifier.
+  return f.any((x) => x.field == 1 && x.wire == 0);
 }
 
 /// The field numbers present at the top level of [bytes], or null if damaged.
