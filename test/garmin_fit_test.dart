@@ -113,6 +113,15 @@ void main() {
     expect(() => parseFit(bad), throwsFormatException);
   });
 
+  test('a compressed record that overruns the data is refused too', () {
+    final good = (FitWriter()
+          ..define(0, kFitMsgMonitoring, [(253, 4, 0x86)])
+          ..compressed(0, 1, u32(1)))
+        .build();
+    final bad = Uint8List.fromList(good)..[4] = good[4] - 2;
+    expect(() => parseFit(bad), throwsFormatException);
+  });
+
   test('a timestamp that is not a single integer is a FormatException', () {
     List<int> fit(int global, int field, int size, int base, List<int> bytes) =>
         (FitWriter()
