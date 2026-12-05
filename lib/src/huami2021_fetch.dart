@@ -75,7 +75,7 @@ class Huami2021FetchStart {
 
   /// False for a bad status or an implausible date (roundStart then is the
   /// 1970 placeholder and must not stamp any samples).
-  bool get ok => status == 0x01 && roundStart.year >= 2000;
+  bool get ok => status == 0x01 && roundStart.year >= 2000 && roundStart.year <= 2100;
   bool get hasData => ok && expected > 0;
 }
 
