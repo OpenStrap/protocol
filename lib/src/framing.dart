@@ -236,7 +236,10 @@ class FrameReassembler {
         final next = _completeFrameWithin(headerLen);
         if (next < 0) break; // wait for the rest of this frame
         out.add(Frame(
-            Uint8List.fromList(_buf.sublist(headerLen, next)), true, false,
+            Uint8List.fromList(
+                _buf.sublist(next < headerLen ? next : headerLen, next)),
+            true,
+            false,
             truncated: true));
         _resyncs++;
         _truncations++;
@@ -277,12 +280,13 @@ class FrameReassembler {
   /// Offset of the first SOF after the pending frame's header that starts a
   /// frame which is fully buffered and passes both CRCs, or -1.
   ///
-  /// The scan starts past the header: that header already passed its check,
-  /// and its crc8 byte is 0xAA for about 1 in 256 lengths, so starting inside
-  /// it can match a frame at an offset shorter than the header and the caller's
-  /// payload slice runs backwards.
+  /// The scan starts at 1, inside the header: the pending header can be a
+  /// phantom (a stray 0xAA in a corrupted frame's tail that passes the header
+  /// check), and a real frame can then start within its first headerLen bytes.
+  /// A match there needs both CRCs, so it is real data either way. The caller
+  /// must not slice backwards for it.
   int _completeFrameWithin(int headerLen) {
-    for (int k = headerLen; k + headerLen + 4 <= _buf.length; k++) {
+    for (int k = 1; k + headerLen + 4 <= _buf.length; k++) {
       if (_buf[k] != sof) continue;
       final header = _buf.sublist(k, k + headerLen);
       final declared = profile.declaredLen(header);
