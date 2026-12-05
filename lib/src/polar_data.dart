@@ -75,6 +75,9 @@ class PolarWall {
   }
   if (y == null || m == null || d == null) return null;
   if (y < 2000 || y > 2200 || m < 1 || m > 12 || d < 1 || d > 31) return null;
+  // A day that is not in its month (31 February) is damage, not a date.
+  final real = DateTime.utc(y, m, d);
+  if (real.month != m || real.day != d) return null;
   return (y: y, m: m, d: d);
 }
 
@@ -250,6 +253,8 @@ PolarNightlyRecovery? parsePolarNightlyRecovery(List<int> bytes) {
     if (x.field == 3 && x.wire == 5) ans = x.float32;
   }
   final d = _date(_sub(f, 20));
+  // Present but undecodable is damage; only an absent field is absent.
+  if (_sub(f, 20) != null && d == null) return null;
   return PolarNightlyRecovery(
     ansStatus: ans,
     recoveryIndicator: _int(f, 4),
@@ -311,6 +316,11 @@ PolarDailySummary? parsePolarDailySummary(List<int> bytes) {
     nonWear = _durationSeconds(_sub(tf, 1));
     sleep = _durationSeconds(_sub(tf, 2));
     sedentary = _durationSeconds(_sub(tf, 3));
+    if ((_sub(tf, 1) != null && nonWear == null) ||
+        (_sub(tf, 2) != null && sleep == null) ||
+        (_sub(tf, 3) != null && sedentary == null)) {
+      return null;
+    }
   }
   return PolarDailySummary(
     date: '${d.y}${d.m.toString().padLeft(2, '0')}'
@@ -424,7 +434,8 @@ PolarAutoSamples? parsePolarAutoSamples(List<int> bytes) {
       if (rf == null) return null;
       final t = _time(_sub(rf, 2));
       final p = _sub(rf, 3);
-      if (t == null || p == null) continue; // a recording with no beats
+      if (p == null) continue; // a recording with no beats
+      if (t == null) return null; // beats with no usable time: damaged
       final pf = pbFields(p);
       if (pf == null) return null;
       final deltas = pbVarints(pf.where((y) => y.field == 1));
