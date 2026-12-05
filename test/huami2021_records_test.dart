@@ -313,4 +313,15 @@ void main() {
       }
     });
   });
+
+  test('absolute-6 records and workouts outside the plausible time window are dropped', () {
+    Uint8List rec(int sec) => Uint8List.fromList(
+        [sec & 255, (sec >> 8) & 255, (sec >> 16) & 255, (sec >> 24) & 255, 0, 60]);
+    expect(parseHuami2021Hrv(rec(0)), isEmpty);
+    expect(parseHuami2021Hrv(rec(0xFFFFFFFF)), isEmpty);
+    expect(parseHuami2021Hrv(rec(1700000000)), hasLength(1));
+    // field 1 varint (start) = 4000000000
+    final wk = Uint8List.fromList([0x08, 0x80, 0xBC, 0xC1, 0x96, 0x0F]);
+    expect(parseHuami2021Workouts(wk), isEmpty);
+  });
 }

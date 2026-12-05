@@ -82,6 +82,7 @@ List<Huami2021Sample> _parseAbsolute6(Uint8List data, String metric) {
   for (var i = 0; i + 6 <= data.length; i += 6) {
     final sec = _u32(data, i);
     final value = _u8(data, i + 5);
+    if (sec < 1600000000 || sec > 2000000000) continue;
     if (value != 0xff && value > 0) {
       out.add(Huami2021Sample(metric, sec * 1000, value.toDouble()));
     }
@@ -398,7 +399,7 @@ List<Huami2021Workout> parseHuami2021Workouts(Uint8List data) {
       return out;
     }
 
-    if (startSec != null && startSec! >= 1000000000) {
+    if (startSec != null && startSec! >= 1600000000 && startSec! <= 2000000000) {
       out.add(Huami2021Workout(
         startMs: startSec! * 1000,
         durationSec: durationSec ?? 0,
