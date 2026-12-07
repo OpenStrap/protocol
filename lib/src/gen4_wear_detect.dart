@@ -1,24 +1,13 @@
 // gen4_wear_detect.dart — WHOOP 4 event 32: the wear-detection state report.
 //
-// PURE Dart. The WHOOP 4 firmware (harvard 41.17.6.0) prints, on its console
-// log, one line per wear-detection state change:
+// PURE Dart. On firmware 41.17.6.0 event 32 carries a 32-byte report sent on
+// every wear-detection state change, and periodically while the strap is off
+// the body. Checked against 185 independent value sets (time-paired), every
+// decoded field matched at the offsets below (the scaled bytes are floored).
+// What each quantity MEANS physically (which photodiode "ir_near" is, what
+// "lm" abbreviates) is not established and is not claimed.
 //
-//   SIGPROC-WEAR-DETECT V5: moving from state 3 to state 1 (debug = 20),
-//   state_cnt = 2714, opt_ir_near_m = 4.488231, opt_ir_m_ratio = 8.536754,
-//   opt_amb_m = 0.000192, cap = 1 1 1 1 1, range_stab = 0.000000,
-//   num_rec = 0, orient_60 = 2.000000, orient_30 = 2.000000,
-//   acc_x = 0.525303, acc_y = -0.111650, sleep = 0, lm_w = 0, ...
-//
-// and emits an event 32 right after it. Paired by time only, in 185 of 185
-// line/event pairs the event body carries the line's values at the offsets
-// decoded below (the scaled bytes are floored), so
-// the field names here are the firmware's own. What each quantity MEANS
-// physically (which photodiode "ir_near" is, what "lm" abbreviates) is not
-// established and is not claimed.
-//
-// The firmware's own name for the event id (from its console log) is
-// EVENTPKT_CAPTOUCH_AUTOTHRESHOLD; on this firmware it carries the report
-// above. Offsets are BODY offsets (EventInfo.body, i.e. inner[12:]).
+// Offsets are BODY offsets (EventInfo.body, i.e. inner[12:]).
 
 import 'dart:typed_data';
 
@@ -32,7 +21,7 @@ class Gen4WearDetectReport {
   final int fromState;
   final int toState;
 
-  /// The console line's `debug = N`: which rule fired. 25 distinct values
+  /// `debug`: which rule fired. 25 distinct values
   /// between 0 and 48 seen (0 on the periodic report). Not decoded.
   final int reasonCode;
 
@@ -45,7 +34,7 @@ class Gen4WearDetectReport {
   /// floor(opt_amb_m × 16), saturating at 255.
   final int ambientX16;
 
-  /// The newest of the five capacitive-sensor samples the line prints.
+  /// The newest of five capacitive-sensor samples.
   final bool capTouch;
 
   /// `num_rec`.
@@ -55,8 +44,7 @@ class Gen4WearDetectReport {
   final int orient30;
   final int orient60;
 
-  /// floor(acc_x × 64) and floor(acc_y × 64), acc_x/acc_y as the console
-  /// prints them; a negative component is stored as 0, so 0 means "zero or
+  /// floor(acc_x × 64) and floor(acc_y × 64), acc_x/acc_y; a negative component is stored as 0, so 0 means "zero or
   /// negative", not "level".
   final int accXx64;
   final int accYx64;
@@ -105,7 +93,7 @@ class Gen4WearDetectReport {
 /// different length is a different layout.
 ///
 /// Not decoded and left in the raw body: bytes 12, 17-21 and 24-27, and the
-/// console line's `sleep` and `lm_w`.
+/// `sleep` and `lm_w` values.
 Gen4WearDetectReport? parseGen4WearDetectEvent(Uint8List body) {
   if (body.length != 32) return null;
   final v = body.buffer.asByteData(body.offsetInBytes, body.lengthInBytes);

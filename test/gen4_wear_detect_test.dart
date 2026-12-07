@@ -1,6 +1,5 @@
 // WHOOP 4 event 32 — the wear-detection state report. The vector is a real
-// periodic off-body report (strap lying on a shelf, nobody wearing it) and
-// the console line the firmware printed 2 ms before it.
+// periodic off-body report (strap lying on a shelf, nobody wearing it).
 
 import 'dart:typed_data';
 
@@ -8,15 +7,12 @@ import 'package:openstrap_protocol/openstrap_protocol.dart';
 import 'package:test/test.dart';
 
 void main() {
-  // Console: "SIGPROC-WEAR-DETECT V5: moving from state 3 to state 3
-  // (debug = 0), state_cnt = 7200, opt_ir_near_m = 0.021745, opt_ir_m_ratio =
-  // 7.079481, opt_amb_m = 0.000167, cap = 0 0 0 0 0, range_stab = 0.000000,
-  // num_rec = 0, orient_60 = 0.000000, orient_30 = 0.000000, acc_x =
-  // 0.053684, acc_y = -0.138406, sleep = 1, lm_w = 0, ..."
+  // Values: state 3 -> 3, debug 0, state_cnt 7200, opt_ir_near_m 0.021745,
+  // opt_ir_m_ratio 7.079481, opt_amb_m 0.000167, acc_x 0.053684, acc_y -0.138406.
   final body = hexToBytes(
       '030300001c0000000000030001000000000000000000201c011c000000000000');
 
-  test('the periodic off-body report decodes to the console line', () {
+  test('the periodic off-body report decodes to its known values', () {
     final r = parseGen4WearDetectEvent(body)!;
     expect(r.fromState, 3);
     expect(r.toState, 3);
