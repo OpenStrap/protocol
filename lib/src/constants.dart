@@ -163,6 +163,12 @@ class Cmd {
   static const int toggleLabradorDataGeneration = 0x7C; // 124
   static const int toggleLabradorRawSave = 0x7D; // 125
   static const int toggleLabradorFiltered = 0x8B; // 139
+  // Live raw ECG (R16 as packet type 43, 1 frame per second) on a gen5 MG,
+  // firmware 50.40.1.0, one unit. Body `[revision 01][arg 01][00 00 00]`;
+  // result 1 on success. Sent after 123, 139 ON and 125 ON in the observed
+  // sequence. Unverified: what the arg byte's other values do, how to turn it
+  // off, other firmware, and the battery cost. See cmdLabradorLiveRawEcg.
+  static const int labradorLiveRawEcg = 0x7E; // 126
   // Signal-processing configuration. Advanced/diagnostic: it retunes the
   // on-strap algorithms, so it can change what the strap itself reports.
   static const int setSignalConfig = 0x8A;
@@ -375,8 +381,9 @@ class EventId {
   /// Live strap-condition telemetry the band volunteers: how far the host is
   /// behind flash, plus charge/wear condition.
   /// The page backlog it reports is the same quantity as GET_DATA_RANGE's
-  /// `pages_behind` — a modular PAGE span (~15 records/page nominal),
-  /// never a packet count.
+  /// `pages_behind` — a modular PAGE span (the GET_DATA_RANGE FreeRecords
+  /// count uses 10 records per page), never a packet count. Decoded on
+  /// both gen4 and gen5.
   static const int strapConditionReport = 29;
   // Optical / accel front-end saturation warnings.
   //
@@ -535,6 +542,9 @@ class HapticsTermination {
 /// must check both. A response can carry SUCCESS as its outer result and still
 /// report here that the alarm was refused, which is the whole reason the byte
 /// exists: it is the only place the strap says *why*.
+///
+/// Exception: a gen4 SET reply that echoes the stored epoch (rev 1, plausible
+/// u32 at payload[3]) has no status byte; `alarm_status` is then absent.
 class AlarmStatus {
   static const int unknown = 0;
   static const int validInputPattern = 1;

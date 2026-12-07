@@ -20,6 +20,9 @@ export 'src/oura.dart';
 export 'src/hrs.dart';
 export 'src/garmin.dart';
 export 'src/ultrahuman.dart';
+export 'src/pb_lite.dart' show PbField, pbFields;
+export 'src/polar_data.dart';
+export 'src/polar_pftp.dart';
 export 'src/polar_pmd.dart';
 export 'src/colmi.dart';
 export 'src/health_thermometer.dart';
@@ -90,7 +93,7 @@ export 'src/gen5_records.dart'
         reconstructSaturatedDeltaWindow;
 // WHOOP MG Labrador (filtered ECG, R17) and raw ECG (R16) — see labrador.dart.
 export 'src/labrador.dart'
-    show LabradorR17, LabradorFlags, LabradorUnreadableMask, LabradorR16Raw;
+    show LabradorR17, LabradorFlags, LabradorUnreadableMask, LabradorR16Raw, LabradorR16Ecg;
 export 'src/live.dart'
     show
         isR10Record,
@@ -186,6 +189,7 @@ export 'src/commands.dart'
         cmdLabradorDataGeneration, // 124 — R17 lifecycle
         cmdLabradorRawSave, // 125 — R17 lifecycle
         cmdLabradorFiltered, // 139 — R17 lifecycle
+        cmdLabradorLiveRawEcg, // 126 — live R16 raw ECG (gen5 MG)
         cmdGetCustomAdvertisingName, // 141
         cmdSetCustomAdvertisingName, // 140 — PERSISTENT write
         cmdGetConfigKeyCount, // 115

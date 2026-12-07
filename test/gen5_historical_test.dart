@@ -931,4 +931,17 @@ void main() {
       });
     }
   });
+
+  test('parseGen5Historical ignores non-record packet types', () {
+    for (final t in [
+      PacketType.consoleLogs,
+      PacketType.commandResponse,
+      PacketType.event,
+    ]) {
+      final inner = Uint8List(112);
+      inner[0] = t;
+      inner[1] = 18; // seq byte that looks like a v18 version
+      expect(parseGen5Historical(inner), isNull, reason: 'type 0x${t.toRadixString(16)}');
+    }
+  });
 }

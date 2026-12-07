@@ -175,6 +175,7 @@ List<FitMessage> parseFit(List<int> bytes) {
       out.add(msg);
       i = next;
       if (ts != null) lastTs = ts;
+      if (i > end) throw const FormatException('FIT: record overruns data');
       continue;
     }
     final local = h & 0x0f;

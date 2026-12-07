@@ -34,6 +34,16 @@ void main() {
     expect(parseHuamiFetchStart([0x10, 0x01, 0x02]), isNull);
   });
 
+  test('start response: implausible or rolled-over date is refused', () {
+    List<int> f(int y, int mo, int d) =>
+        [0x10, 0x01, 0x01, 60, 0, 0, 0, y & 0xff, y >> 8, mo, d, 0, 0, 0, 0];
+    expect(parseHuamiFetchStart(f(0, 0, 0)), isNull);
+    expect(parseHuamiFetchStart(f(65535, 1, 1)), isNull);
+    expect(parseHuamiFetchStart(f(2026, 13, 1)), isNull);
+    expect(parseHuamiFetchStart(f(2026, 2, 31)), isNull);
+    expect(parseHuamiFetchStart(f(2026, 10, 3)), isNotNull);
+  });
+
   test('samples: kind inheritance, no-reading HR, minute timestamps', () {
     final buf = HuamiActivityBuffer()
       ..add([0, 0x09, 10, 0, 55, 0x00, 5, 0, 0xff])

@@ -244,10 +244,10 @@ void main() {
       expect(re.truncations, 0);
     });
 
-    test('give-up does not resume inside the truncated frame\'s own header',
+    test('give-up finds a real frame that starts inside a phantom header',
         () {
-      // A length pair whose crc8 is itself 0xAA, so the header's last byte
-      // reads as an SOF and a valid frame can start there.
+      // A phantom header (passes crc8, declares a long length) whose last
+      // byte is the SOF of a real frame.
       late int lo, hi;
       search:
       for (hi = 0; hi < 16; hi++) {
@@ -258,11 +258,12 @@ void main() {
       final inner = buildFrame([PacketType.event, 1, 0x05, 0, 0, 0, 0, 0]);
       expect(inner.first, 0xAA);
       final re = FrameReassembler(giveUpTruncatedFrames: true);
-      expect(re.feed([0xAA, lo, hi, ...inner]), isEmpty,
-          reason: 'nothing complete sits after the header, so this waits');
-      final frames = re.feed(historyEnd(2));
+      final frames = re.feed([0xAA, lo, hi, ...inner]);
+      expect(frames.length, 2);
       expect(frames.first.truncated, isTrue);
-      expect(frames.last.packetType, PacketType.metadata);
+      expect(frames.first.inner, isEmpty);
+      expect(frames.last.valid, isTrue,
+          reason: 'the real frame must not be swallowed by the phantom span');
       expect(re.truncations, 1);
     });
 
