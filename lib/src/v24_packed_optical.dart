@@ -96,10 +96,14 @@ class V24PackedOpticalWindow {
   }
 }
 
-// Nominal record spacing on the strap that was checked (0.96143 s), and the
-// slack allowed on the 913 steps of a window.
+// Nominal record spacing on the strap that was checked (0.96143 s), the
+// slack allowed on the 913 steps of a window, and the range allowed for each
+// step (intact windows: 0.946 to 0.989 s; this range alone rejects all 21
+// gap-broken windows seen).
 const double _recordSeconds = 0.96143;
 const double _spanToleranceSeconds = 2.0;
+const double _minStepSeconds = 0.90;
+const double _maxStepSeconds = 1.02;
 
 double _tick(ByteData v) =>
     v.getUint32(7, Endian.little) + v.getUint16(11, Endian.little) / 32768;
@@ -113,9 +117,10 @@ int _signMagnitude24(List<int> b, int o) {
 /// Decodes one packed optical window, or returns null when [inners] is not an
 /// intact window: exactly [v24PackedWindowRecords] v24 historical inner
 /// records (packet-type byte first, at least 31 bytes), the first with
-/// inner[30] bit 7 set, consecutive record counters, a first-to-last span of
-/// about 913 record periods (no time gap), the fixed prefix and a zero
-/// trailer.
+/// inner[30] bit 7 set, consecutive record counters, every step between
+/// records 0.90 to 1.02 s and a first-to-last span of about 913 record
+/// periods (no time gap or rollback), the fixed prefix, a zero trailer, and a
+/// largest |value| of 2^23 - 2 or 2^23 - 1 (every intact window seen).
 V24PackedOpticalWindow? parseV24PackedOpticalWindow(List<Uint8List> inners) {
   if (inners.length != v24PackedWindowRecords) return null;
   for (final r in inners) {
@@ -128,6 +133,10 @@ V24PackedOpticalWindow? parseV24PackedOpticalWindow(List<Uint8List> inners) {
   final first = views.first.getUint32(3, Endian.little);
   for (var i = 1; i < views.length; i++) {
     if (views[i].getUint32(3, Endian.little) != first + i) return null;
+  }
+  for (var i = 1; i < views.length; i++) {
+    final step = _tick(views[i]) - _tick(views[i - 1]);
+    if (step < _minStepSeconds || step > _maxStepSeconds) return null;
   }
   final span = _tick(views.last) - _tick(views.first);
   if ((span - (v24PackedWindowRecords - 1) * _recordSeconds).abs() >
@@ -147,6 +156,8 @@ V24PackedOpticalWindow? parseV24PackedOpticalWindow(List<Uint8List> inners) {
   final normalized = [
     for (var k = 0; k < 149; k++) _signMagnitude24(packed, 5 + 3 * k),
   ];
+  final peak = normalized.fold<int>(0, (m, v) => v.abs() > m ? v.abs() : m);
+  if (peak < v24PackedFullScale - 1) return null;
   return V24PackedOpticalWindow(
     markerCounter: first,
     normalized: normalized,
@@ -156,8 +167,8 @@ V24PackedOpticalWindow? parseV24PackedOpticalWindow(List<Uint8List> inners) {
 
 /// Estimates the scale: the smallest integer g (1..[limit]) for which every
 /// value × g / (2^23 - 1) is within [tolerance] of an integer. Returns null
-/// when no g fits, or when fewer than [minNonZeroFraction] of the differences
-/// that g implies are nonzero.
+/// when [normalized] is empty or all zero, when no g fits, or when fewer than
+/// [minNonZeroFraction] of the differences that g implies are nonzero.
 ///
 /// This is an estimate, not a decoded value. A smaller g fits whenever the
 /// non-peak differences are small beside the peak: for differences
@@ -174,7 +185,13 @@ int? estimateV24PackedScale(List<int> normalized,
     {int limit = 1 << 20,
     double tolerance = 0.1,
     double minNonZeroFraction = 0.5}) {
-  final f = [for (final v in normalized) v / v24PackedFullScale];
+  // Zeros fit every g, so they are skipped; the largest values are tested
+  // first, so a wrong g usually fails on the first one or two.
+  final f = [
+    for (final v in normalized)
+      if (v != 0) v / v24PackedFullScale,
+  ]..sort((a, b) => b.abs().compareTo(a.abs()));
+  if (f.isEmpty) return null;
   for (var g = 1; g <= limit; g++) {
     var ok = true;
     for (final x in f) {
@@ -186,7 +203,7 @@ int? estimateV24PackedScale(List<int> normalized,
     }
     if (!ok) continue;
     final nonZero = f.where((x) => (x * g).round() != 0).length;
-    return nonZero >= minNonZeroFraction * f.length ? g : null;
+    return nonZero >= minNonZeroFraction * normalized.length ? g : null;
   }
   return null;
 }

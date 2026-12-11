@@ -130,6 +130,47 @@ void main() {
           isNull);
     });
 
+    test('a jump that later rolls back, or a short jump, is rejected', () {
+      final r = _records(_packed(d));
+      // A 30 s jump at record 300, rolled back at record 301: the span stays
+      // intact, but two steps are far off.
+      final v = ByteData.sublistView(r[300]);
+      v.setUint32(7, v.getUint32(7, Endian.little) + 30, Endian.little);
+      expect(parseV24PackedOpticalWindow(r), isNull);
+      // A 1.5 s jump: under the 2 s span slack, but one step is 2.46 s.
+      expect(
+          parseV24PackedOpticalWindow(
+              _records(_packed(d), gapAfter: 600, gapSeconds: 1.5)),
+          isNull);
+    });
+
+    test('a window whose largest value is not full scale is rejected', () {
+      final p = _packed(d);
+      final zeros = [
+        ...p.sublist(0, 5),
+        for (var j = 5; j < 452; j++) 0,
+        ...p.sublist(452),
+      ];
+      expect(parseV24PackedOpticalWindow(_records(zeros)), isNull);
+    });
+
+    test('empty or all-zero input gives no scale estimate', () {
+      expect(estimateV24PackedScale([]), isNull);
+      expect(estimateV24PackedScale(List.filled(149, 0)), isNull);
+    });
+
+    test('a window with no fitting scale finishes quickly', () {
+      // Many zeros and values that fit no scale up to 2^20.
+      final values = [
+        v24PackedFullScale,
+        for (var i = 0; i < 100; i++) 0,
+        for (var i = 0; i < 48; i++) 1234567 + 7919 * i,
+      ];
+      final sw = Stopwatch()..start();
+      expect(estimateV24PackedScale(values), isNull);
+      expect(sw.elapsed, lessThan(const Duration(seconds: 5)));
+    });
+
     test('anything but exactly 914 v24 records is rejected', () {
       final r = _records(_packed(d));
       expect(parseV24PackedOpticalWindow(r.sublist(1)), isNull);
