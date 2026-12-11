@@ -15,7 +15,9 @@
 //   |difference| is 2^23 - 1 (seen as 8,388,606 or 8,388,607).
 // - The scale itself is not stored. Because the true differences are
 //   integers, the smallest integer scale that turns every value back into a
-//   near-integer recovers it; see [recoverV24PackedScale].
+//   near-integer is an estimate of it; see [estimateV24PackedScale]. It is an
+//   estimate, not a decoded value: a window whose differences are all small
+//   beside one peak also fits a smaller scale, so the estimate can be wrong.
 //
 // How it was checked (one WHOOP 4.0, firmware harvard 41.17.6.0, 170,111
 // distinct v24 records, joined to live R11 frames by exact device tick):
@@ -29,10 +31,15 @@
 //   one correlates at r = 1.0000; lane B does not (-0.47 to 0.997). Rescaled by
 //   the live max |difference|, 3,129 of 3,129 values give the exact integer
 //   difference.
-// - Scale recovery finds the live scale in 21 of 21. The true scale's worst
+// - The strap does not round exactly: only 0-5 of 149 values per window equal
+//   exact rounding. Rescaled, the error is at most 0.069 of a difference
+//   count, hence the 0.1 tolerance.
+// - The estimate equals the live scale in 21 of 21. The true scale's worst
 //   residual was 0.069; the best smaller candidate's was at least 0.339. It
-//   gives a scale for all 161 intact windows (196 / 309 / 478 counts at the
-//   quartiles; one motion window needs about 109,000).
+//   gives an estimate for all 161 intact windows (196 / 309 / 478 counts at the
+//   quartiles; one motion window needs about 109,000). At the estimate, at
+//   least 67% of each window's differences are nonzero (98.7% at the 5th
+//   percentile); the estimate is withheld below 50%.
 // Which LED/photodiode slot 1 lane A is, and the slice's absolute level, are
 // not established: the window holds differences only.
 
@@ -59,31 +66,30 @@ class V24PackedOpticalWindow {
   /// |value| is about 2^23 - 1.
   final List<int> normalized;
 
-  /// The recovered scale (the slice's largest |difference| in R11 counts), or
-  /// null when no scale up to 2^20 fits.
-  final int? scale;
+  /// An ESTIMATE of the scale (the slice's largest |difference| in R11
+  /// counts), from [estimateV24PackedScale], or null when there is none. It is
+  /// not stored in the window and can be wrong; see [estimateV24PackedScale].
+  final int? scaleEstimate;
 
   const V24PackedOpticalWindow({
     required this.markerCounter,
     required this.normalized,
-    required this.scale,
+    required this.scaleEstimate,
   });
 
-  /// The 149 lane A differences in R11 counts, or null without a [scale].
-  List<int>? get differences {
-    final g = scale;
-    if (g == null) return null;
-    return [for (final v in normalized) (v * g / v24PackedFullScale).round()];
-  }
+  /// The 149 lane A differences, in R11 counts only if [scale] is right.
+  /// The caller supplies the scale: a validated one (for example from a live
+  /// R11 frame of the marker record), or [scaleEstimate] if an estimate is
+  /// acceptable. Without either, use [normalized].
+  List<int> differencesAt(int scale) =>
+      [for (final v in normalized) (v * scale / v24PackedFullScale).round()];
 
-  /// The 150 lane A samples, relative to [start]. The window does not store
-  /// the absolute level, so [start] is the caller's choice (0 gives a trace
-  /// relative to the first sample). Null without a [scale].
-  List<int>? samplesFrom(int start) {
-    final d = differences;
-    if (d == null) return null;
+  /// The 150 lane A samples at [scale] (see [differencesAt]), relative to
+  /// [start]. The window does not store the absolute level, so [start] is the
+  /// caller's choice (0 gives a trace relative to the first sample).
+  List<int> samplesAt(int scale, {int start = 0}) {
     final out = <int>[start];
-    for (final x in d) {
+    for (final x in differencesAt(scale)) {
       out.add(out.last + x);
     }
     return out;
@@ -144,20 +150,30 @@ V24PackedOpticalWindow? parseV24PackedOpticalWindow(List<Uint8List> inners) {
   return V24PackedOpticalWindow(
     markerCounter: first,
     normalized: normalized,
-    scale: recoverV24PackedScale(normalized),
+    scaleEstimate: estimateV24PackedScale(normalized),
   );
 }
 
-/// The smallest integer scale g (1..[limit]) for which every
-/// value × g / (2^23 - 1) is within [tolerance] of an integer, or null.
+/// Estimates the scale: the smallest integer g (1..[limit]) for which every
+/// value × g / (2^23 - 1) is within [tolerance] of an integer. Returns null
+/// when no g fits, or when fewer than [minNonZeroFraction] of the differences
+/// that g implies are nonzero.
+///
+/// This is an estimate, not a decoded value. A smaller g fits whenever the
+/// non-peak differences are small beside the peak: for differences
+/// [300, 1, 1, ...] every value is within 0.0034 of an integer at g = 1, which
+/// implies [1, 0, 0, ...]. The nonzero guard withholds such a fit instead of
+/// searching further. It was chosen on one strap, where at the estimate at
+/// least 67% of every window's differences were nonzero, so it lowers the risk
+/// without removing it. If every true difference shared a common factor m, the
+/// estimate would also be the scale divided by m.
 ///
 /// The default [limit], 2^20, is the largest possible difference between two
-/// R11 samples (they stay within ±(2^19 - 1)). If every true difference shared
-/// a common factor m, this would return the scale divided by m. With 149
-/// differences that was never seen, but the result is a recovered value, not
-/// a stored one.
-int? recoverV24PackedScale(List<int> normalized,
-    {int limit = 1 << 20, double tolerance = 0.1}) {
+/// R11 samples (they stay within ±(2^19 - 1)).
+int? estimateV24PackedScale(List<int> normalized,
+    {int limit = 1 << 20,
+    double tolerance = 0.1,
+    double minNonZeroFraction = 0.5}) {
   final f = [for (final v in normalized) v / v24PackedFullScale];
   for (var g = 1; g <= limit; g++) {
     var ok = true;
@@ -168,7 +184,9 @@ int? recoverV24PackedScale(List<int> normalized,
         break;
       }
     }
-    if (ok) return g;
+    if (!ok) continue;
+    final nonZero = f.where((x) => (x * g).round() != 0).length;
+    return nonZero >= minNonZeroFraction * f.length ? g : null;
   }
   return null;
 }

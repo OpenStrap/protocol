@@ -73,10 +73,10 @@ void main() {
       expect(w.normalized, hasLength(149));
       expect(w.normalized.map((v) => v.abs()).reduce(math.max),
           v24PackedFullScale);
-      expect(w.scale, d.map((v) => v.abs()).reduce(math.max));
-      expect(w.differences, d);
-      expect(w.samplesFrom(x.first), x);
-      expect(w.samplesFrom(0)!.first, 0);
+      expect(w.scaleEstimate, d.map((v) => v.abs()).reduce(math.max));
+      expect(w.differencesAt(w.scaleEstimate!), d);
+      expect(w.samplesAt(w.scaleEstimate!, start: x.first), x);
+      expect(w.samplesAt(w.scaleEstimate!).first, 0);
     });
 
     test('the scale survives the strap-like rounding error (up to 0.07)', () {
@@ -87,15 +87,27 @@ void main() {
       expect(
           [for (var j = 5; j < 452; j++) packed[j] != exact[j]].where((x) => x),
           isNotEmpty);
-      expect(w.scale, d.map((v) => v.abs()).reduce(math.max));
-      expect(w.differences, d);
-      expect(w.samplesFrom(x.first), x);
+      expect(w.scaleEstimate, d.map((v) => v.abs()).reduce(math.max));
+      expect(w.differencesAt(w.scaleEstimate!), d);
+      expect(w.samplesAt(w.scaleEstimate!, start: x.first), x);
     });
 
     test('an error past the 0.1 tolerance does not give the true scale', () {
       final w = parseV24PackedOpticalWindow(
           _records(_packed(d, error: (i) => i.isEven ? 0.15 : -0.15)))!;
-      expect(w.scale, isNot(d.map((v) => v.abs()).reduce(math.max)));
+      expect(w.scaleEstimate, isNot(d.map((v) => v.abs()).reduce(math.max)));
+    });
+
+    test('one peak over small differences: no estimate, values kept', () {
+      // A smaller scale fits this: at g = 1 every value is within 0.0034 of an
+      // integer (it implies [1, 0, 0, ...]). The estimate must be withheld,
+      // not returned as 1, and the normalized values must stay usable.
+      final spike = [300, for (var i = 0; i < 148; i++) 1];
+      final w = parseV24PackedOpticalWindow(_records(_packed(spike)))!;
+      expect(w.scaleEstimate, isNull);
+      expect(w.normalized.first, v24PackedFullScale);
+      expect(w.differencesAt(300), spike);
+      expect(w.samplesAt(300, start: 100000).last, 100448);
     });
 
     test('a window that crosses a time gap is rejected', () {
@@ -127,7 +139,8 @@ void main() {
 
     test('no scale is returned when none fits under the limit', () {
       final w = parseV24PackedOpticalWindow(_records(_packed(d)))!;
-      expect(recoverV24PackedScale(w.normalized, limit: w.scale! - 1), isNull);
+      expect(estimateV24PackedScale(w.normalized, limit: w.scaleEstimate! - 1),
+          isNull);
     });
   });
 }
