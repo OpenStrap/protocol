@@ -62,7 +62,7 @@ class R24 {
   final int hr;               // heart rate bpm @ inner[17] — 0 means off-wrist, not bradycardia
   final int rrCount;          // 0-4 beat-to-beat intervals this second
   final List<int> rrIntervalsMs;
-  final int ppgGreen;         // raw green-LED PPG ADC @ inner[29]
+  final int ppgGreen;         // raw u16 @ inner[29]; on WHOOP 4 a packed word, see its doc
   final int ppgRedIr;         // DEPRECATED — a u16@31 straddling the float32 at 32
   final List<double> accelG;  // 3x float32 gravity vector @ inner[36:48]
   final int skinContact;      // DEPRECATED — the float32@48's sign+exponent byte
