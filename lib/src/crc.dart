@@ -50,6 +50,7 @@ Uint32List _makeCrc32Table() {
 
 /// Standard zlib CRC-32 over the (padded) inner content. Matches Python zlib.crc32.
 int crc32(List<int> data) {
+  if (data is Uint8List) return _crc32Sliced(data);
   int crc = 0xFFFFFFFF;
   for (final b in data) {
     crc = _crc32Table[(crc ^ b) & 0xFF] ^ (crc >>> 8);
@@ -75,4 +76,38 @@ int crc16Modbus(List<int> data) {
     }
   }
   return crc & 0xFFFF;
+}
+
+// Slicing-by-4 tables: _crc32Slice[k * 256 + n] is _crc32Table[n] advanced k
+// further zero bytes.
+final Uint32List _crc32Slice = () {
+  final t = Uint32List(1024);
+  for (int n = 0; n < 256; n++) {
+    int c = _crc32Table[n];
+    t[n] = c;
+    for (int k = 1; k < 4; k++) {
+      c = _crc32Table[c & 0xFF] ^ (c >>> 8);
+      t[k * 256 + n] = c;
+    }
+  }
+  return t;
+}();
+
+int _crc32Sliced(Uint8List d) {
+  final t = _crc32Slice;
+  int crc = 0xFFFFFFFF;
+  int i = 0;
+  final n4 = d.length & ~3;
+  while (i < n4) {
+    crc ^= d[i] | (d[i + 1] << 8) | (d[i + 2] << 16) | (d[i + 3] << 24);
+    crc = t[768 + (crc & 0xFF)] ^
+        t[512 + ((crc >>> 8) & 0xFF)] ^
+        t[256 + ((crc >>> 16) & 0xFF)] ^
+        t[crc >>> 24];
+    i += 4;
+  }
+  for (; i < d.length; i++) {
+    crc = t[(crc ^ d[i]) & 0xFF] ^ (crc >>> 8);
+  }
+  return (crc ^ 0xFFFFFFFF) & 0xFFFFFFFF;
 }

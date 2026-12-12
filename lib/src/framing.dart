@@ -131,7 +131,10 @@ Frame? parseFrame(Uint8List raw, {BandProfile profile = BandProfile.gen4}) {
 /// defaults to gen4 so the WHOOP 4 path is unchanged. Construct ONE per
 /// BLE session (a session speaks one generation).
 class FrameReassembler {
-  final List<int> _buf = [];
+  // Pending bytes live in _b[_s:_e]; consuming n bytes is `_s += n`.
+  Uint8List _b = Uint8List(1024);
+  int _s = 0;
+  int _e = 0;
   final BandProfile profile;
   int _resyncs = 0;
   int _truncations = 0;
@@ -174,33 +177,44 @@ class FrameReassembler {
 
   List<Frame> feed(List<int> chunk) {
     final out = <Frame>[];
-    _buf.addAll(chunk);
+    if (_e + chunk.length > _b.length) {
+      final live = _e - _s;
+      final nb = live + chunk.length > _b.length
+          ? Uint8List((live + chunk.length) * 2)
+          : _b;
+      nb.setRange(0, live, _b, _s);
+      _b = nb;
+      _s = 0;
+      _e = live;
+    }
+    _b.setRange(_e, _e + chunk.length, chunk);
+    _e += chunk.length;
 
     bool resync() {
       _resyncs++;
       // Find next SOF after index 0.
       int nxt = -1;
-      for (int i = 1; i < _buf.length; i++) {
-        if (_buf[i] == sof) {
+      for (int i = _s + 1; i < _e; i++) {
+        if (_b[i] == sof) {
           nxt = i;
           break;
         }
       }
       if (nxt < 0) {
-        _buf.clear();
+        _s = _e = 0;
         return false;
       }
-      _buf.removeRange(0, nxt);
+      _s = nxt;
       return true;
     }
 
     final headerLen = profile.headerLen;
-    while (_buf.length >= headerLen + 4) {
-      if (_buf[0] != sof) {
+    while (_e - _s >= headerLen + 4) {
+      if (_b[_s] != sof) {
         if (!resync()) break;
         continue;
       }
-      final declared = profile.declaredLen(_buf); // u16 LE
+      final declared = profile.declaredLen(Uint8List.sublistView(_b, _s, _e)); // u16 LE
       final total = headerLen + declared;
       if (declared < 4 || total > 4096) {
         // implausible length → spurious SOF
@@ -214,11 +228,12 @@ class FrameReassembler {
       // about to trim from flash and will not send again. Must go through
       // `profile.headerCrcValid` (not a bare gen4 crc8), or every gen5 frame
       // fails this guard and the reassembler never gets past resync.
-      if (_buf.length < headerLen || !profile.headerCrcValid(_buf)) {
+      if (_e - _s < headerLen ||
+          !profile.headerCrcValid(Uint8List.sublistView(_b, _s, _e))) {
         if (!resync()) break;
         continue;
       }
-      if (_buf.length < total) {
+      if (_e - _s < total) {
         // A lost notification leaves this frame short, and the band sends
         // HISTORY_END and then waits for the ACK — so no further bytes come
         // to complete it, and the END sits inside the pending span until a
@@ -236,19 +251,19 @@ class FrameReassembler {
         final next = _completeFrameWithin(headerLen);
         if (next < 0) break; // wait for the rest of this frame
         out.add(Frame(
-            Uint8List.fromList(
-                _buf.sublist(next < headerLen ? next : headerLen, next)),
+            Uint8List.fromList(Uint8List.sublistView(
+                _b, _s + (next < headerLen ? next : headerLen), _s + next)),
             true,
             false,
             truncated: true));
         _resyncs++;
         _truncations++;
         _lostFrames++;
-        _buf.removeRange(0, next);
+        _s += next;
         continue;
       }
       final frame =
-          parseFrame(Uint8List.fromList(_buf.sublist(0, total)), profile: profile);
+          parseFrame(Uint8List.sublistView(_b, _s, _s + total), profile: profile);
       if (frame != null) out.add(frame);
       if (frame != null && !frame.valid) _lostFrames++;
       if (frame != null && !frame.crc32Ok) {
@@ -265,15 +280,18 @@ class FrameReassembler {
         if (!resync()) break;
         continue;
       }
-      _buf.removeRange(0, total);
+      _s += total;
       // skip inter-record null padding
-      int i = 0;
-      while (i < _buf.length && _buf[i] == 0x00) {
-        i++;
+      while (_s < _e && _b[_s] == 0x00) {
+        _s++;
       }
-      if (i > 0) _buf.removeRange(0, i);
     }
-    if (_buf.length > 8192) _buf.clear(); // safety: never grow unbounded
+    if (_e - _s > 8192) _s = _e = 0; // safety: never grow unbounded
+    // drop big one-off buffers
+    if (_s == _e && _b.length > 16384) {
+      _b = Uint8List(1024);
+      _s = _e = 0;
+    }
     return out;
   }
 
@@ -286,15 +304,16 @@ class FrameReassembler {
   /// A match there needs both CRCs, so it is real data either way. The caller
   /// must not slice backwards for it.
   int _completeFrameWithin(int headerLen) {
-    for (int k = 1; k + headerLen + 4 <= _buf.length; k++) {
-      if (_buf[k] != sof) continue;
-      final header = _buf.sublist(k, k + headerLen);
+    final n = _e - _s;
+    for (int k = 1; k + headerLen + 4 <= n; k++) {
+      if (_b[_s + k] != sof) continue;
+      final header = Uint8List.sublistView(_b, _s + k, _s + k + headerLen);
       final declared = profile.declaredLen(header);
       if (declared < 4 || headerLen + declared > 4096) continue;
       if (!profile.headerCrcValid(header)) continue;
       final end = k + headerLen + declared;
-      if (end > _buf.length) continue;
-      final f = parseFrame(Uint8List.fromList(_buf.sublist(k, end)),
+      if (end > n) continue;
+      final f = parseFrame(Uint8List.sublistView(_b, _s + k, _s + end),
           profile: profile);
       if (f != null && f.valid) return k;
     }
@@ -302,7 +321,7 @@ class FrameReassembler {
   }
 
   void reset() {
-    _buf.clear();
+    _s = _e = 0;
     _resyncs = 0;
     _truncations = 0;
     _lostFrames = 0;
