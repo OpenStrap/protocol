@@ -287,6 +287,7 @@ class FrameReassembler {
       }
     }
     if (_e - _s > 8192) _s = _e = 0; // safety: never grow unbounded
+    if (_s == _e && _b.length > 16384) _b = Uint8List(1024); // drop big one-off buffers
     return out;
   }
 
