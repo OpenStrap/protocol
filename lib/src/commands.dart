@@ -16,7 +16,11 @@ enum WristSelection {
 
 /// LE-encode a WHOOP (whole-seconds, subseconds) timestamp pair as the 6 bytes
 /// `[sec:u32le][subsec:u16le]` shared by SET_CLOCK and every SET_ALARM form.
-List<int> _leTimestamp(int sec, int subsec) => [
+List<int> _leTimestamp(int sec, int subsec) {
+  if (sec < 0 || sec > 0xFFFFFFFF) {
+    throw ArgumentError.value(sec, 'sec', 'epoch seconds must fit in u32');
+  }
+  return [
       sec & 0xff,
       (sec >> 8) & 0xff,
       (sec >> 16) & 0xff,
@@ -24,6 +28,7 @@ List<int> _leTimestamp(int sec, int subsec) => [
       subsec & 0xff,
       (subsec >> 8) & 0xff,
     ];
+}
 
 /// Build a framed command packet: [type][seq][opcode][payload].
 /// [profile] selects the generation's frame envelope (default gen4 = WHOOP 4).
