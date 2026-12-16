@@ -86,6 +86,18 @@ void main() {
     ]);
   });
 
+  test('sleep level gaps are capped, not stretched across a hole', () {
+    final w = FitWriter()..define(0, kFitMsgSleepLevel, [(253, 4, 0x86), (0, 1, 0)]);
+    for (final (sec, level) in [(0, 3), (60, 2), (36000, 1)]) {
+      w.data(0, [...u32(fitTs(t0) + sec), level]);
+    }
+    expect(fitSleepStages(parseFit(w.build())), [
+      (t0, t0 + 60, 'deep'),
+      (t0 + 60, t0 + 360, 'light'),
+      (t0 + 36000, t0 + 36060, 'wake'),
+    ]);
+  });
+
   test('HRV summary, resting HR, SpO2, respiration, big-endian definitions',
       () {
     final w = FitWriter()
