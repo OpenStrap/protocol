@@ -717,6 +717,14 @@ void main() {
     });
   });
 
+  test('a truncated event frame has no timestamp, not epoch 0', () {
+    final short = Uint8List.fromList([0x30, 0x01, 0x0a, 0x00, 0x01, 0x02]);
+    expect(parseEvent(short)!.tsEpoch, isNull);
+    final d = decodeFrame(Frame(short, true, true));
+    expect(d.kind, 'event');
+    expect(d.fields.containsKey('ts_epoch'), isFalse);
+  });
+
   group('CONSOLE_LOGS (0x32) uses the event envelope', () {
     Uint8List logPacket(int seq, String text, {List<int> pad = const []}) =>
         envelopePacket(0x32, 2, text.codeUnits, seq: seq, pad: pad);

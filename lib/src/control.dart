@@ -614,7 +614,9 @@ bool _validSerial(String s) {
 class EventInfo {
   final int eventId;
   final String name;
-  final int tsEpoch;
+
+  /// Null when the frame is too short to carry a timestamp.
+  final int? tsEpoch;
 
   /// Sub-second remainder of the event timestamp, u16 @ [8], in units of
   /// 1/32768 s (the 32768 Hz RTC crystal). 0 when the frame is too short.
@@ -668,7 +670,7 @@ EventInfo? parseEvent(
   final name = gen5ScopedOut ? 'EVENT_$eid' : EventId.name(eid);
   // Timestamp: whole seconds u32 @ [4], sub-seconds u16 @ [8]; the event body
   // begins at [12]. All guarded by length so short frames degrade cleanly.
-  final ts = inner.length >= 8 ? u32(inner, 4) : 0;
+  final ts = inner.length >= 8 ? u32(inner, 4) : null;
   final subsec = inner.length >= 10 ? u16(inner, 8) : 0;
   final body = _envelopeBody(inner);
   final dec = <String, dynamic>{};
@@ -1473,7 +1475,7 @@ Decoded decodeFrame(Frame frame, {BandProfile profile = BandProfile.gen4}) {
             ...e.decoded,
             'event': e.name,
             'event_id': e.eventId,
-            'ts_epoch': e.tsEpoch,
+            if (e.tsEpoch != null) 'ts_epoch': e.tsEpoch,
             'retain_raw': true, // history-count member
           });
         }
