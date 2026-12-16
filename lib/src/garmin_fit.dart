@@ -329,7 +329,8 @@ List<(int, int, String)> fitSleepStages(List<FitMessage> m,
         (x.timestamp!, x.int_(0) ?? -1),
   ]..sort((a, b) => a.$1.compareTo(b.$1));
   final gaps = [
-    for (var k = 1; k < levels.length; k++) levels[k].$1 - levels[k - 1].$1,
+    for (var k = 1; k < levels.length; k++)
+      if (levels[k].$1 > levels[k - 1].$1) levels[k].$1 - levels[k - 1].$1,
   ]..sort();
   final maxGap = gaps.isEmpty ? 300 : max(300, 5 * gaps[(gaps.length - 1) ~/ 2]);
   final out = <(int, int, String)>[];
