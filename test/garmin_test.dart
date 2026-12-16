@@ -53,6 +53,13 @@ void main() {
       }
     });
 
+    test('reassembler keeps the next frame after a truncated one', () {
+      final good = garminCobsEncode([4, 0, 5]);
+      final r = GarminCobsReassembler();
+      expect(r.feed([0x00, 0xaa, 0xbb]), isEmpty);
+      expect(r.feed(good), [orderedEquals([4, 0, 5])]);
+    });
+
     test('reassembler recovers two frames coalesced into one delivery', () {
       final a = garminCobsEncode([1, 2]);
       final b = garminCobsEncode([3, 4, 5]);

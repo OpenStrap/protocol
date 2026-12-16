@@ -301,8 +301,11 @@ class GarminCobsReassembler {
       final end = _buf.indexOf(0x00, 1);
       if (end < 0) break; // frame not complete yet
       final candidate = _buf.sublist(0, end + 1);
-      _buf.removeRange(0, end + 1);
       final decoded = garminCobsDecode(candidate);
+      // A failed candidate is usually a truncated frame, so its closing 0x00
+      // may really be the next frame's opener; keep it (a true stray just
+      // collapses into the delimiter run above).
+      _buf.removeRange(0, decoded != null ? end + 1 : end);
       if (decoded != null) out.add(decoded);
     }
     return out;
