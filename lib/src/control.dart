@@ -211,7 +211,8 @@ class RealtimeHr {
   final int hrBpm;
   final double hrPrecise;
   final List<int> rrMs;
-  final bool wearing;
+  /// null when the packet is too short to carry the wear byte at [18].
+  final bool? wearing;
   final int tsRaw;
   RealtimeHr(this.hrBpm, this.hrPrecise, this.rrMs, this.wearing, this.tsRaw);
 }
@@ -257,7 +258,7 @@ RealtimeHr? parseRealtimeHr(Uint8List inner) {
   final ts = u32(inner, 2);
   final hr = inner[8];
   if (hr < 1 || hr > 250) return null;
-  final wearing = inner.length > 18 ? inner[18] == 1 : true;
+  final wearing = inner.length > 18 ? inner[18] == 1 : null;
   return RealtimeHr(hr, hr.toDouble(), _realtimeRrSlots(inner), wearing, ts);
 }
 
