@@ -792,7 +792,7 @@ int _signExtend20(int raw20) {
 Gen5OpticalBlock _decodeOpticalBlock(Uint8List inner, int blockStart) {
   final v = _view(inner);
   final rawCount = inner[blockStart];
-  final activeSampleCount = rawCount > 50 ? 0 : rawCount; // capacity guard
+  final activeSampleCount = rawCount;
   final ch0Start = blockStart + 21;
   final ch1Start = ch0Start + 200;
 
@@ -838,6 +838,9 @@ class Gen5V20Decoder implements Gen5RecordDecoder {
     final blocks = <Gen5OpticalBlock>[];
     for (int b = 0; b < _kV20NumBlocks; b++) {
       final start = _kV20BodyStart + b * _kV20BlockLen;
+      // a channel holds 50 samples max; a bigger count byte is corrupt, so
+      // reject the record (caller archives it) instead of an empty block.
+      if (inner[start] > 50) return null;
       blocks.add(_decodeOpticalBlock(inner, start));
     }
 
