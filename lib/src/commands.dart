@@ -159,7 +159,7 @@ Uint8List cmdGetClock(int seq, {BandProfile profile = BandProfile.gen4}) =>
 Uint8List cmdSetClock(int seq,
     {DateTime? now, BandProfile profile = BandProfile.gen4}) {
   final ms = (now ?? DateTime.now()).millisecondsSinceEpoch;
-  final sec = ms ~/ 1000;
+  final sec = ms >= 0 ? ms ~/ 1000 : -1; // negative ms must reject, not truncate to 0
   final subsec = ((ms % 1000) * 32768) ~/ 1000; // 0..32767, 1/32768 s units
   final payload = <int>[
     ..._leTimestamp(sec, subsec),
@@ -349,7 +349,10 @@ const List<int> kDefaultAlarmHaptics = <int>[
 // Split a wall-clock instant into the strap's (u32 seconds, u16 sub-seconds)
 // representation. Sub-seconds are in units of 1/32768 s (32768 Hz RTC crystal),
 // identical to SET_CLOCK.
-int _alarmEpochSec(DateTime when) => when.millisecondsSinceEpoch ~/ 1000;
+int _alarmEpochSec(DateTime when) {
+  final ms = when.millisecondsSinceEpoch;
+  return ms >= 0 ? ms ~/ 1000 : -1; // negative ms must reject, not truncate to 0
+}
 int _alarmSubsec(DateTime when) =>
     ((when.millisecondsSinceEpoch % 1000) * 32768) ~/ 1000; // 0..32767
 

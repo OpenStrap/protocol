@@ -3,7 +3,7 @@ import 'package:test/test.dart';
 
 void main() {
   final far = DateTime.fromMillisecondsSinceEpoch(5000000000000, isUtc: true);
-  final neg = DateTime.fromMillisecondsSinceEpoch(-1000, isUtc: true);
+  final neg = DateTime.fromMillisecondsSinceEpoch(-1, isUtc: true);
 
   test('alarm epochs outside u32 throw instead of wrapping', () {
     for (final when in [far, neg]) {
