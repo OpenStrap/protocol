@@ -366,6 +366,15 @@ int _alarmSubsec(DateTime when) =>
 /// the rich form encodes there, and the firmware accepts it. (Note the gen4
 /// arm form — [cmdSetAlarmRev1] — carries no slot byte at all; slot ids only
 /// exist in the rich/gen5 encodings.)
+/// Throw unless [v] fits a u8; masking would send a CRC-valid frame that does
+/// something else (same reasoning as [cmdBuzz]).
+int _checkU8(int v, String name) {
+  if (v < 0 || v > 0xff) {
+    throw ArgumentError.value(v, name, 'must fit in a u8 (0-255)');
+  }
+  return v;
+}
+
 int _checkAlarmId(int id, String name, BandProfile profile) {
   final lo = profile.isGen5 ? 1 : 0;
   if (id < lo || id > 6) {
@@ -529,7 +538,7 @@ Uint8List cmdSetAlarm(
     0x04,
     slot & 0xff,
     ..._leTimestamp(sec, subsec),
-    ...pattern.map((b) => b & 0xff),
+    ...pattern.map((b) => _checkU8(b, 'hapticPattern')),
     if (profile.isGen5) crescendo,
   ];
   return buildCommand(seq, Cmd.setAlarmTime, p, profile);
@@ -570,7 +579,7 @@ Uint8List cmdRunAlarm(int seq,
     }
     _checkAlarmId(mode, 'mode', profile);
   }
-  final p = mode == null ? const [0x01] : [0x02, mode & 0xff];
+  final p = mode == null ? const [0x01] : [0x02, _checkU8(mode, 'mode')];
   return buildCommand(seq, Cmd.runAlarm, p, profile);
 }
 
@@ -601,7 +610,7 @@ Uint8List cmdDisableAlarm(int seq,
   }
   final target =
       alarmId == null ? 0xFF : _checkAlarmId(alarmId, 'alarmId', profile);
-  final p = rev2 ? [0x02, target] : [revision & 0xff];
+  final p = rev2 ? [0x02, target] : [_checkU8(revision, 'revision')];
   return buildCommand(seq, Cmd.disableAlarm, p, profile);
 }
 
