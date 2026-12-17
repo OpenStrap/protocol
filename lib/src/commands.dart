@@ -16,7 +16,11 @@ enum WristSelection {
 
 /// LE-encode a WHOOP (whole-seconds, subseconds) timestamp pair as the 6 bytes
 /// `[sec:u32le][subsec:u16le]` shared by SET_CLOCK and every SET_ALARM form.
-List<int> _leTimestamp(int sec, int subsec) => [
+List<int> _leTimestamp(int sec, int subsec) {
+  if (sec < 0 || sec > 0xFFFFFFFF) {
+    throw ArgumentError.value(sec, 'sec', 'epoch seconds must fit in u32');
+  }
+  return [
       sec & 0xff,
       (sec >> 8) & 0xff,
       (sec >> 16) & 0xff,
@@ -24,6 +28,7 @@ List<int> _leTimestamp(int sec, int subsec) => [
       subsec & 0xff,
       (subsec >> 8) & 0xff,
     ];
+}
 
 /// Build a framed command packet: [type][seq][opcode][payload].
 /// [profile] selects the generation's frame envelope (default gen4 = WHOOP 4).
@@ -154,7 +159,7 @@ Uint8List cmdGetClock(int seq, {BandProfile profile = BandProfile.gen4}) =>
 Uint8List cmdSetClock(int seq,
     {DateTime? now, BandProfile profile = BandProfile.gen4}) {
   final ms = (now ?? DateTime.now()).millisecondsSinceEpoch;
-  final sec = ms ~/ 1000;
+  final sec = ms >= 0 ? ms ~/ 1000 : -1; // negative ms must reject, not truncate to 0
   final subsec = ((ms % 1000) * 32768) ~/ 1000; // 0..32767, 1/32768 s units
   final payload = <int>[
     ..._leTimestamp(sec, subsec),
@@ -344,7 +349,10 @@ const List<int> kDefaultAlarmHaptics = <int>[
 // Split a wall-clock instant into the strap's (u32 seconds, u16 sub-seconds)
 // representation. Sub-seconds are in units of 1/32768 s (32768 Hz RTC crystal),
 // identical to SET_CLOCK.
-int _alarmEpochSec(DateTime when) => when.millisecondsSinceEpoch ~/ 1000;
+int _alarmEpochSec(DateTime when) {
+  final ms = when.millisecondsSinceEpoch;
+  return ms >= 0 ? ms ~/ 1000 : -1; // negative ms must reject, not truncate to 0
+}
 int _alarmSubsec(DateTime when) =>
     ((when.millisecondsSinceEpoch % 1000) * 32768) ~/ 1000; // 0..32767
 
