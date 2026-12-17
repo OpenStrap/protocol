@@ -352,12 +352,12 @@ List<(int, int, String)> fitSleepStages(List<FitMessage> m,
 }
 
 /// Last night's average HRV in ms from an HRV status summary (field 1,
-/// stored /128), with the summary's timestamp.
+/// stored /128), with the summary's timestamp. Positive only.
 List<(int, double)> fitHrvLastNight(List<FitMessage> m) => [
       for (final x in m)
         if (x.global == kFitMsgHrvStatusSummary &&
             x.timestamp != null &&
-            x.finite(1) != null)
+            (x.finite(1) ?? 0) > 0)
           (x.timestamp!, x.finite(1)! / 128),
     ];
 

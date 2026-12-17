@@ -162,6 +162,16 @@ void main() {
     }
   });
 
+  test('a zero or negative last-night hrv is dropped', () {
+    for (final v in [0, -128]) {
+      final m = parseFit((FitWriter()
+            ..define(0, kFitMsgHrvStatusSummary, [(253, 4, 0x86), (1, 2, 0x83)])
+            ..data(0, [...u32(fitTs(t0)), v & 0xff, (v >> 8) & 0xff]))
+          .build());
+      expect(fitHrvLastNight(m), isEmpty);
+    }
+  });
+
   test('a float NaN or Inf in an integer field skips the sample, never throws',
       () {
     const nan = [0x00, 0x00, 0xc0, 0x7f], inf = [0x00, 0x00, 0x80, 0x7f];
@@ -201,6 +211,14 @@ void main() {
     expect(fitRestingHr(fit(250, 52)), [(t0, 52)]);
     expect(fitRestingHr(fit(0, 0)), isEmpty);
     expect(fitRestingHr(fit(48, 52)), [(t0, 48)]);
+  });
+
+  test('a zero resting HR is dropped', () {
+    final m = parseFit((FitWriter()
+          ..define(0, kFitMsgMonitoringHrData, [(253, 4, 0x86), (1, 1, 2)])
+          ..data(0, [...u32(fitTs(t0)), 0]))
+        .build());
+    expect(fitRestingHr(m), isEmpty);
   });
 
   test('a stress sample whose own time is unreadable is dropped, not refiled',
