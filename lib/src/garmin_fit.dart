@@ -361,12 +361,12 @@ List<(int, double)> fitHrvLastNight(List<FitMessage> m) => [
           (x.timestamp!, x.finite(1)! / 128),
     ];
 
-/// The watch's resting HR (field 1 current-day, else field 0).
+/// The watch's resting HR (field 1 current-day, else field 0), positive only.
 List<(int, int)> fitRestingHr(List<FitMessage> m) => [
       for (final x in m)
         if (x.global == kFitMsgMonitoringHrData &&
             x.timestamp != null &&
-            (x.int_(1) ?? x.int_(0)) != null)
+            (x.int_(1) ?? x.int_(0) ?? 0) > 0)
           (x.timestamp!, (x.int_(1) ?? x.int_(0))!),
     ];
 
