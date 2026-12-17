@@ -201,6 +201,14 @@ void main() {
         [(t0, 72)]);
   });
 
+  test('a zero resting HR is dropped', () {
+    final m = parseFit((FitWriter()
+          ..define(0, kFitMsgMonitoringHrData, [(253, 4, 0x86), (1, 1, 2)])
+          ..data(0, [...u32(fitTs(t0)), 0]))
+        .build());
+    expect(fitRestingHr(m), isEmpty);
+  });
+
   test('a stress sample whose own time is unreadable is dropped, not refiled',
       () {
     List<FitMessage> fit(List<(int, int, int)> f, List<int> bytes) =>
