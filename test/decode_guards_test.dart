@@ -240,6 +240,14 @@ void main() {
 
   // ── 4. parseRealtimeHr reads every declared R-R slot ─────────────────────
   group('parseRealtimeHr R-R extraction', () {
+    test('wearing is null when the packet has no wear byte', () {
+      final short = Uint8List(10);
+      short[8] = 62;
+      expect(parseRealtimeHr(short)!.wearing, isNull);
+      final full = Uint8List(20)..[8] = 62..[18] = 1;
+      expect(parseRealtimeHr(full)!.wearing, isTrue);
+    });
+
     test('all four declared intervals are returned, not just the first two',
         () {
       final f = _realtimeHrFrame(
