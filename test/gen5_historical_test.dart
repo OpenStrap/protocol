@@ -567,6 +567,12 @@ void main() {
       expect(buf.blocks[1].channel0, isEmpty);
     });
 
+    test('a block with an impossible sample count rejects the record', () {
+      final inner = buildV20(recordIndex: 1, unix: 1780000000);
+      inner[18 + 422] = 0xFF;
+      expect(parseGen5Historical(inner), isNull);
+    });
+
     test('a v20-length buffer with the wrong version byte is not matched', () {
       final inner = buildV20(recordIndex: 1, unix: 1780000000);
       inner[1] = 99;
