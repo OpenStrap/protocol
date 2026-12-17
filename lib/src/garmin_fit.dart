@@ -16,6 +16,7 @@
 // TIME: field 253 is seconds since 1989-12-31T00:00Z (the FIT epoch); every
 // timestamp returned here is already Unix seconds.
 
+import 'dart:math';
 import 'dart:typed_data';
 
 /// Seconds between the Unix epoch and the FIT epoch.
@@ -315,8 +316,10 @@ Map<DateTime, int> fitDailySteps(List<FitMessage> m) {
 
 /// The watch's sleep stages as (startSec, endSec, stage) with stage one of
 /// 'wake' | 'light' | 'deep' | 'rem'; each level runs until the next record
-/// (the last for [lastLevelSeconds]). Unmeasurable or invalid periods are
-/// dropped but still end the level before them.
+/// (the last for [lastLevelSeconds]), capped at 5x the median record spacing
+/// (min 5 min) so a hole or a second session in the file is not filled in.
+/// Unmeasurable or invalid periods are dropped but still end the level before
+/// them.
 List<(int, int, String)> fitSleepStages(List<FitMessage> m,
     {int lastLevelSeconds = 60}) {
   // A record with no valid level still ends the level before it.
@@ -325,10 +328,17 @@ List<(int, int, String)> fitSleepStages(List<FitMessage> m,
       if (x.global == kFitMsgSleepLevel && x.timestamp != null)
         (x.timestamp!, x.int_(0) ?? -1),
   ]..sort((a, b) => a.$1.compareTo(b.$1));
+  final gaps = [
+    for (var k = 1; k < levels.length; k++)
+      if (levels[k].$1 > levels[k - 1].$1) levels[k].$1 - levels[k - 1].$1,
+  ]..sort();
+  final maxGap = gaps.isEmpty ? 300 : max(300, 5 * gaps[(gaps.length - 1) ~/ 2]);
   final out = <(int, int, String)>[];
   for (var k = 0; k < levels.length; k++) {
     final (t, level) = levels[k];
-    final end = k + 1 < levels.length ? levels[k + 1].$1 : t + lastLevelSeconds;
+    final end = k + 1 < levels.length
+        ? min(levels[k + 1].$1, t + maxGap)
+        : t + lastLevelSeconds;
     final stage = switch (level) {
       1 => 'wake',
       2 => 'light',
