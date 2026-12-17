@@ -143,6 +143,17 @@ void main() {
       expect(ack.payload, [0xb4, 0x13, 0, 0x02, 0x01, 0, 0, 0, 0, 0, 0]);
     });
 
+    test('device info: utf-8 names, truncated string rejected', () {
+      GarminGfdiFrame f(List<int> tail) => garminParseGfdiFrame(
+          garminBuildGfdiFrame(
+              kGarminMsgDeviceInformation, [...List.filled(12, 0), ...tail]))!;
+      final ok = garminParseDeviceInformation(
+          f([0, 0, 5, 0x46, 0xc3, 0xa9, 0x6e, 0x69]))!;
+      expect(ok.deviceModel, 'F\u00e9ni');
+      expect(
+          garminParseDeviceInformation(f([0, 0, 9, 0x46, 0x65, 0x6e])), isNull);
+    });
+
     test('system event frame', () {
       final f = garminParseGfdiFrame(
           garminBuildSystemEvent(kGarminEventHandshakeComplete))!;

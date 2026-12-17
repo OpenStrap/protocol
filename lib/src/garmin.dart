@@ -42,6 +42,7 @@
 // the protobuf container, and the numbered real-time streaming services —
 // none of that is touched by anything below.
 
+import 'dart:convert' show utf8;
 import 'dart:typed_data';
 
 // ═══════════════════════ Multi-Link (ML/MLR) ═══════════════════════
@@ -513,12 +514,14 @@ class GarminDeviceInformation {
       '${softwareVersion ~/ 100}.${(softwareVersion % 100).toString().padLeft(2, '0')}';
 }
 
-(String, int) _readPascalString(Uint8List data, int offset) {
+/// null when the declared length runs past the buffer (truncated push).
+(String, int)? _readPascalString(Uint8List data, int offset) {
   if (offset >= data.length) return ('', offset);
   final len = data[offset];
   final start = offset + 1;
-  final end = (start + len).clamp(0, data.length);
-  return (String.fromCharCodes(data.sublist(start, end)), end);
+  final end = start + len;
+  if (end > data.length) return null;
+  return (utf8.decode(data.sublist(start, end), allowMalformed: true), end);
 }
 
 GarminDeviceInformation? garminParseDeviceInformation(GarminGfdiFrame f) {
@@ -533,8 +536,11 @@ GarminDeviceInformation? garminParseDeviceInformation(GarminGfdiFrame f) {
   final softwareVersion = view.getUint16(8, Endian.little);
   final maxPacketSize = view.getUint16(10, Endian.little);
   final btStep = _readPascalString(f.payload, 12);
+  if (btStep == null) return null;
   final devStep = _readPascalString(f.payload, btStep.$2);
+  if (devStep == null) return null;
   final modelStep = _readPascalString(f.payload, devStep.$2);
+  if (modelStep == null) return null;
   final bt = btStep.$1, dev = devStep.$1, model = modelStep.$1;
   return GarminDeviceInformation(
     protocolVersion: protocolVersion,
