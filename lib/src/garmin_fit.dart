@@ -361,14 +361,22 @@ List<(int, double)> fitHrvLastNight(List<FitMessage> m) => [
           (x.timestamp!, x.finite(1)! / 128),
     ];
 
-/// The watch's resting HR (field 1 current-day, else field 0).
-List<(int, int)> fitRestingHr(List<FitMessage> m) => [
-      for (final x in m)
-        if (x.global == kFitMsgMonitoringHrData &&
-            x.timestamp != null &&
-            (x.int_(1) ?? x.int_(0)) != null)
-          (x.timestamp!, (x.int_(1) ?? x.int_(0))!),
-    ];
+/// The watch's resting HR (field 1 current-day, else field 0), 25..230 bpm.
+/// A zero or out-of-range field 1 falls through to field 0.
+List<(int, int)> fitRestingHr(List<FitMessage> m) {
+  int? ok(FitMessage x, int f) {
+    final v = x.int_(f);
+    return v != null && v >= 25 && v <= 230 ? v : null;
+  }
+
+  return [
+    for (final x in m)
+      if (x.global == kFitMsgMonitoringHrData &&
+          x.timestamp != null &&
+          (ok(x, 1) ?? ok(x, 0)) != null)
+        (x.timestamp!, (ok(x, 1) ?? ok(x, 0))!),
+  ];
+}
 
 /// SpO2 readings in percent (field 0), positive only.
 List<(int, int)> fitSpo2(List<FitMessage> m) => [
