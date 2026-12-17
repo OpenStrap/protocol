@@ -201,6 +201,18 @@ void main() {
         [(t0, 72)]);
   });
 
+  test('resting HR treats 0 / implausible field 1 as absent', () {
+    List<FitMessage> fit(int a, int b) => parseFit((FitWriter()
+          ..define(0, kFitMsgMonitoringHrData,
+              [(253, 4, 0x86), (1, 1, 2), (0, 1, 2)])
+          ..data(0, [...u32(fitTs(t0)), a, b]))
+        .build());
+    expect(fitRestingHr(fit(0, 52)), [(t0, 52)]);
+    expect(fitRestingHr(fit(250, 52)), [(t0, 52)]);
+    expect(fitRestingHr(fit(0, 0)), isEmpty);
+    expect(fitRestingHr(fit(48, 52)), [(t0, 48)]);
+  });
+
   test('a zero resting HR is dropped', () {
     final m = parseFit((FitWriter()
           ..define(0, kFitMsgMonitoringHrData, [(253, 4, 0x86), (1, 1, 2)])
