@@ -88,7 +88,10 @@ class PebbleFrameReassembler {
   // Packets taken since the last reset, capped at [_repeatWindow]: a serial
   // behind the last one only counts as a repeat if it was actually taken.
   int _taken = 0;
-  static const int _repeatWindow = 16;
+  // 32 minus the 25-packet window pebblePpogattResetReply negotiates: a
+  // packet up to 25 ahead (behind = 32 - ahead >= 7) must never look like a
+  // repeat, or it gets acked without being taken.
+  static const int _repeatWindow = 7;
 
   /// Drops any partial frame and forgets the serial sequence. Call it when
   /// the PPoGATT transport resets.
