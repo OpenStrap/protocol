@@ -1189,8 +1189,9 @@ String _decodeAdvName(Uint8List p) {
       if (s.isNotEmpty) return s;
     }
   }
-  // Fallback: skip leading control bytes, then read the printable run.
-  var start = 0;
+  // Fallback: skip control bytes, then read the printable run. Starts at the
+  // first name byte: payload[0..4] is the echoed seq + header, not a name.
+  var start = 5;
   while (start < p.length && p[start] < 0x20) {
     start++;
   }

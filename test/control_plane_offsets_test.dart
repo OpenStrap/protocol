@@ -460,6 +460,19 @@ void main() {
       expect(g4.decoded['strap_name'], name);
     });
 
+    test('advertising name with length 0 does not leak the echoed seq', () {
+      // seq 0x41 is printable ('A'); no custom name set (len 0, NUL padding)
+      final body = [0x01, 0x00, 0x00, ...List.filled(16, 0)];
+      for (final op in [
+        Cmd.getAdvertisingNameHarvard,
+        Cmd.getCustomAdvertisingName
+      ]) {
+        final r = parseCommandResponse(cmdResponse(op, body, reqSeq: 0x41),
+            profile: BandProfile.gen5)!;
+        expect(r.decoded['strap_name'], '');
+      }
+    });
+
     test(
         'GET_ADVERTISING_NAME is status-gated, like the battery/hello/clock reads',
         () {
