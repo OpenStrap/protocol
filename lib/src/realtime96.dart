@@ -17,6 +17,8 @@
 
 import 'dart:typed_data';
 
+import 'crc.dart' show crc32;
+
 /// Expected length of one realtime sensor packet, in bytes.
 const int kRealtime96PacketSize = 96;
 
@@ -27,27 +29,7 @@ const int kRealtime96PacketSize = 96;
 /// been checked against a capture of ours. It is deliberately NOT the same as the framed-packet [crc32] in crc.dart
 /// (zlib xor-out 0xFFFFFFFF): the unframed data stream uses its own trailer
 /// checksum, so the two must not be mixed.
-int crc32WhoopStream(List<int> data) {
-  int crc = 0xFFFFFFFF;
-  for (final b in data) {
-    crc = _crc32Table[(crc ^ b) & 0xFF] ^ (crc >>> 8);
-  }
-  return (crc ^ 0xF43F44AC) & 0xFFFFFFFF;
-}
-
-final Uint32List _crc32Table = _makeTable();
-
-Uint32List _makeTable() {
-  final table = Uint32List(256);
-  for (int n = 0; n < 256; n++) {
-    int c = n;
-    for (int k = 0; k < 8; k++) {
-      c = (c & 1) != 0 ? (0xEDB88320 ^ (c >>> 1)) : (c >>> 1);
-    }
-    table[n] = c;
-  }
-  return table;
-}
+int crc32WhoopStream(List<int> data) => crc32(data) ^ 0x0BC0BB53; // 0xFFFFFFFF ^ 0xF43F44AC
 
 /// One decoded 96-byte realtime packet. Every field is RAW — this package
 /// publishes no calibrated unit from this packet, including no SpO2 percent.
