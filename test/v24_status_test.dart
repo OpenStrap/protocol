@@ -481,4 +481,64 @@ void main() {
       }
     });
   });
+
+  group('v24 R-R stand-ins and the HR gate', () {
+    List<int> rrOf(Uint8List b) {
+      final v = b.buffer.asByteData(b.offsetInBytes, b.lengthInBytes);
+      final n = b[18] < 4 ? b[18] : 4;
+      return [
+        for (var i = 0; i < n; i++) v.getInt16(19 + 2 * i, Endian.little)
+      ];
+    }
+
+    test('every boundary interval in the corpus carries the stand-in mark', () {
+      var n = 0;
+      final seen = <String>{};
+      for (final b in records) {
+        if (!seen.add(b.join(','))) continue;
+        final s = parseV24Status(b)!;
+        for (final rr in rrOf(b)) {
+          if (rr == 333 || rr == 500 || rr == 2400) {
+            n++;
+            expect(s.rrStandInMarked, isTrue, reason: '$rr');
+            expect(s.isRrStandIn(rr), isTrue, reason: '$rr');
+          }
+        }
+      }
+      // 333 ms 19, 2400 ms 4 in the 629 distinct records.
+      expect(n, 23);
+    });
+
+    test('isRrStandIn needs the mark and an exact boundary value', () {
+      final marked = parseV24Status(_with(records.first, {28: 0x01}))!;
+      final clear = parseV24Status(_with(records.first, {28: 0x20}))!;
+      expect(marked.rrStandInMarked, isTrue);
+      expect(clear.rrStandInMarked, isFalse);
+      for (final v in [333, 500, 2400]) {
+        expect(marked.isRrStandIn(v), isTrue, reason: '$v');
+        expect(clear.isRrStandIn(v), isFalse, reason: '$v');
+      }
+      for (final v in [332, 334, 499, 501, 937, 2399, 2401]) {
+        expect(marked.isRrStandIn(v), isFalse, reason: '$v');
+      }
+      // Other bits of inner[28] do not mark stand-ins.
+      for (final f in [0x10, 0x20, 0x40, 0x80, 0xfe]) {
+        expect(parseV24Status(_with(records.first, {28: f}))!.rrStandInMarked,
+            isFalse,
+            reason: '$f');
+      }
+    });
+
+    test('hrGateSet reads bit 0x04 of inner[27] only', () {
+      for (var f = 0; f < 256; f++) {
+        final s = parseV24Status(_with(records.first, {27: f}))!;
+        expect(s.hrGateSet, f & 0x04 != 0, reason: '$f');
+        expect(s.qualityFlags27, f);
+      }
+      // No corpus record has HR 0 or the gate bit.
+      for (final b in records) {
+        expect(parseV24Status(b)!.hrGateSet, b[17] == 0);
+      }
+    });
+  });
 }
