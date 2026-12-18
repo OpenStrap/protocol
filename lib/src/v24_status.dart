@@ -175,9 +175,9 @@ class V24Status {
   /// - 0x10: that slot's lane codes (inner[74] bits 4-7) changed between the
   ///   previous two records.
   ///
-  /// 0x08 and 0x10 held in all records except 4 of the 46 that end a
-  /// recording run (each such record repeats inner[17:32] of the record
-  /// before it). They need the two previous records, so no getter reads
+  /// 0x08 and 0x10 held in all records except 3 of the 46 that end a
+  /// recording run by repeating inner[17:32] of the record before it (4
+  /// disagreements: one of the 3 has both bits wrong). They need the two previous records, so no getter reads
   /// them. 0x40 and 0x80 are common and 0x02 is rare (2 records); their
   /// meanings are unknown. 0x20 was never set.
   final int qualityFlags27;
