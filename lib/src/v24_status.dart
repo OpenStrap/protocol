@@ -163,13 +163,29 @@ class V24Status {
   /// Do not read it as a probability or a percentage.
   final int beatConfidence;
 
-  /// u8 @ inner[27], raw. Mostly 0 in the corpus, with 0x40 / 0x80 seen.
-  /// Individual bit meanings are unknown.
+  /// u8 @ inner[27], raw. Four bits are tied to other fields on one strap
+  /// (firmware 41.17.6.0, 170,111 records):
+  ///
+  /// - 0x04: set exactly when the HR byte (inner[17]) is 0 (465 records, no
+  ///   exception); those records carry no R-R interval. See [hrGateSet].
+  /// - 0x01: set exactly when the slot-0 control byte (inner[75], see
+  ///   [V24SlotControl.flags]) has both 0x10 and 0x40 (127 records).
+  /// - 0x08: the slot-0 drive code changed between the previous two records.
+  /// - 0x10: the slot-0 lane codes (inner[74] bits 4-7) changed between the
+  ///   previous two records.
+  ///
+  /// 0x08 and 0x10 held in all records except 4 of the 46 that end a
+  /// recording run (each such record repeats inner[17:32] of the record
+  /// before it). They need the two previous records, so no getter reads
+  /// them. 0x40 and 0x80 are common and 0x02 is rare (2 records); their
+  /// meanings are unknown. 0x20 was never set.
   final int qualityFlags27;
 
-  /// u8 @ inner[28], raw. Bit 0 is the one measured: in the corpus 47 % of
-  /// beats in records with it set are artefacts against 20 % with it clear.
-  /// 0x20 / 0x40 also occur; their meanings are unknown.
+  /// u8 @ inner[28], raw. Bit 0 marks R-R stand-ins: see [rrStandInMarked].
+  /// In the corpus 47 % of beats in records with it set are artefacts against
+  /// 20 % with it clear. 0x08, 0x10, 0x20, 0x40 and 0x80 also occur (0x10
+  /// came with 0x20 in 35,172 of 35,177 records on one strap); their meanings
+  /// are unknown.
   final int qualityFlags28;
 
   /// float32 LE @ inner[32], raw, unit and formula unknown. Tracks motion:
@@ -196,6 +212,29 @@ class V24Status {
     required this.qualityFlags28,
     required this.motionIntensityRaw,
   });
+
+  /// Bit 0x04 of [qualityFlags27]: on one strap it is set exactly when HR is
+  /// 0 (465 of 170,111 records), and those records hold no R-R interval. It
+  /// reads as "no HR yet", not as a measured heart rate of 0.
+  bool get hrGateSet => qualityFlags27 & 0x04 != 0;
+
+  /// Bit 0 of [qualityFlags28]. On one strap (firmware 41.17.6.0, 148,424
+  /// R-R intervals) every interval lay in [lower, 2400] ms, with lower 333 or
+  /// 500 depending on state and motion, and the boundary values came with
+  /// this bit: 333 ms 269/269, 500 ms 11,915/11,918, 2400 ms 572/572. 499
+  /// and 501 occurred 2 and 32 times. The marked 500 ms values are stand-ins,
+  /// not beats: about 11,000 of 112,000 intervals in `sleep`, in records whose
+  /// HR had median 64 bpm and was <= 90 in 99.9 % (500 ms is 120 bpm).
+  ///
+  /// When it is set, treat an interval of exactly 333, 500 or 2400 ms in the
+  /// same record as a stand-in and leave it out of HRV. Other intervals in
+  /// the record are unaffected. See [isRrStandIn].
+  bool get rrStandInMarked => qualityFlags28 & 0x01 != 0;
+
+  /// Whether [rrMs], an interval from this record, is a stand-in: the record
+  /// is [rrStandInMarked] and the interval is exactly 333, 500 or 2400 ms.
+  bool isRrStandIn(int rrMs) =>
+      rrStandInMarked && (rrMs == 333 || rrMs == 500 || rrMs == 2400);
 
   /// Slots 2 and 3 are both configured on. Configuration only: see
   /// [V24SlotControl.configuredOff].

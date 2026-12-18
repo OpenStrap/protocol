@@ -142,8 +142,8 @@ void main() {
       artefact = [
         for (var k = 0; k < rr.length; k++)
           () {
-            final w = rr.sublist(k - 4 < 0 ? 0 : k - 4,
-                k + 5 > rr.length ? rr.length : k + 5)
+            final w = rr.sublist(
+                k - 4 < 0 ? 0 : k - 4, k + 5 > rr.length ? rr.length : k + 5)
               ..sort();
             final m = w[w.length ~/ 2];
             return rr[k] < 300 || rr[k] > 2000 || (rr[k] - m).abs() > 0.25 * m;
@@ -164,11 +164,9 @@ void main() {
     test('425 beats; artefact share by beatConfidence bin', () {
       expect(beats.length, 425);
       expect(share((s) => s.beatConfidence == 255), (8, 90)); // 8.9 %
-      expect(
-          share((s) => s.beatConfidence >= 200 && s.beatConfidence <= 254),
+      expect(share((s) => s.beatConfidence >= 200 && s.beatConfidence <= 254),
           (127, 310)); // 41 %
-      expect(
-          share((s) => s.beatConfidence >= 150 && s.beatConfidence <= 199),
+      expect(share((s) => s.beatConfidence >= 150 && s.beatConfidence <= 199),
           (13, 25)); // 52 %
       expect(share((s) => s.beatConfidence < 150), (0, 0));
     });
@@ -185,8 +183,7 @@ void main() {
         expect(s.qualityFlags28, b[28]);
         expect(s.beatConfidence, b[31]);
       }
-      expect(
-          parseV24Status(_with(records.first, {31: 7}))!.beatConfidence, 7);
+      expect(parseV24Status(_with(records.first, {31: 7}))!.beatConfidence, 7);
     });
 
     test('motion intensity: still median 0.008, none above 0.03; wake 0.041',
@@ -247,8 +244,8 @@ void main() {
     test('percentLikeValue opens only for drive pairs 11/6, 11/7 and 11/8', () {
       for (var c2 = 0; c2 < 16; c2++) {
         for (var c3 = 0; c3 < 16; c3++) {
-          final s = parseV24Status(
-              _with(records.first, {77: c2, 79: c3, 82: 97}))!;
+          final s =
+              parseV24Status(_with(records.first, {77: c2, 79: c3, 82: 97}))!;
           final allowed = c2 == 11 && (c3 == 6 || c3 == 7 || c3 == 8);
           expect(s.percentLikeValue, allowed ? 97 : isNull, reason: '$c2/$c3');
           expect(s.measurementWindowByte, 97);
@@ -268,8 +265,7 @@ void main() {
     test('single-byte fields come from their own offsets', () {
       final s = parseV24Status(
           _with(records.first, {82: 11, 84: 22, 85: 33, 86: 44, 87: 55}))!;
-      expect(
-          [s.measurementWindowByte, s.motionByte, s.sessionClassByte],
+      expect([s.measurementWindowByte, s.motionByte, s.sessionClassByte],
           [11, 33, 55]);
     });
 
@@ -376,9 +372,68 @@ void main() {
       expect(
           parseV24Status(Uint8List.sublistView(records.first, 0, 95)), isNull);
       expect(parseV24Status(records.first), isNotNull);
-      expect(
-          parseV24Status(Uint8List.fromList([...records.first, 0])), isNull);
+      expect(parseV24Status(Uint8List.fromList([...records.first, 0])), isNull);
       expect(parseV24Status(_with(records.first, {76: 0x00})), isNull);
+    });
+  });
+
+  group('v24 R-R stand-ins and the HR gate', () {
+    List<int> rrOf(Uint8List b) {
+      final v = b.buffer.asByteData(b.offsetInBytes, b.lengthInBytes);
+      final n = b[18] < 4 ? b[18] : 4;
+      return [
+        for (var i = 0; i < n; i++) v.getInt16(19 + 2 * i, Endian.little)
+      ];
+    }
+
+    test('every boundary interval in the corpus carries the stand-in mark', () {
+      var n = 0;
+      final seen = <String>{};
+      for (final b in records) {
+        if (!seen.add(b.join(','))) continue;
+        final s = parseV24Status(b)!;
+        for (final rr in rrOf(b)) {
+          if (rr == 333 || rr == 500 || rr == 2400) {
+            n++;
+            expect(s.rrStandInMarked, isTrue, reason: '$rr');
+            expect(s.isRrStandIn(rr), isTrue, reason: '$rr');
+          }
+        }
+      }
+      // 333 ms 19, 2400 ms 4 in the 629 distinct records.
+      expect(n, 23);
+    });
+
+    test('isRrStandIn needs the mark and an exact boundary value', () {
+      final marked = parseV24Status(_with(records.first, {28: 0x01}))!;
+      final clear = parseV24Status(_with(records.first, {28: 0x20}))!;
+      expect(marked.rrStandInMarked, isTrue);
+      expect(clear.rrStandInMarked, isFalse);
+      for (final v in [333, 500, 2400]) {
+        expect(marked.isRrStandIn(v), isTrue, reason: '$v');
+        expect(clear.isRrStandIn(v), isFalse, reason: '$v');
+      }
+      for (final v in [332, 334, 499, 501, 937, 2399, 2401]) {
+        expect(marked.isRrStandIn(v), isFalse, reason: '$v');
+      }
+      // Other bits of inner[28] do not mark stand-ins.
+      for (final f in [0x10, 0x20, 0x40, 0x80, 0xfe]) {
+        expect(parseV24Status(_with(records.first, {28: f}))!.rrStandInMarked,
+            isFalse,
+            reason: '$f');
+      }
+    });
+
+    test('hrGateSet reads bit 0x04 of inner[27] only', () {
+      for (var f = 0; f < 256; f++) {
+        final s = parseV24Status(_with(records.first, {27: f}))!;
+        expect(s.hrGateSet, f & 0x04 != 0, reason: '$f');
+        expect(s.qualityFlags27, f);
+      }
+      // No corpus record has HR 0 or the gate bit.
+      for (final b in records) {
+        expect(parseV24Status(b)!.hrGateSet, b[17] == 0);
+      }
     });
   });
 }
