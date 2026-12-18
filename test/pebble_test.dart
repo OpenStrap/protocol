@@ -30,6 +30,14 @@ void main() {
     List<(int, Uint8List)> feed(PebbleFrameReassembler r, List<List<int>> ps) =>
         [for (final p in ps) ...?r.addPacket(p)];
 
+    test('after reset a lost serial 0 is not skipped', () {
+      final r = PebbleFrameReassembler()..reset();
+      final pa = pebblePpogattPackets(a, 0);
+      expect(r.addPacket(pa[1]), isNull);
+      final out = feed(r, pa);
+      expect(out.single.$2, [2, 1, ...List.filled(60, 0x5a)]);
+    });
+
     test('reset drops a partial frame cut by a transport reset', () {
       final r = PebbleFrameReassembler();
       expect(r.addPacket(pebblePpogattPackets(a, 0).first), isEmpty);
