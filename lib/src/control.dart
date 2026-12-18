@@ -447,17 +447,6 @@ class Gen5HelloInfo {
   /// non-success reply leaves the body unpopulated (see [parseCommandResponse]).
   static Gen5HelloInfo? parse(Uint8List body) {
     if (body.length < semanticBodyLen) return null;
-    String cstr(int start, int end) {
-      final sb = StringBuffer();
-      for (int i = start; i < end && i < body.length; i++) {
-        final c = body[i];
-        if (c == 0) break;
-        if (c < 0x20 || c >= 0x7F) return '';
-        sb.writeCharCode(c);
-      }
-      return sb.toString();
-    }
-
     final batteryRaw = u32(body, 1);
     return Gen5HelloInfo(
       helloRevision: body[0],
@@ -465,7 +454,7 @@ class Gen5HelloInfo {
       charging: (body[5] & 0x01) != 0,
       tsSeconds: u32(body, 6),
       tsSubseconds: u32(body, 10),
-      serial: cstr(14, 25),
+      serial: _cstrAt(body, 14, 25),
       commitHex: _hex(Uint8List.sublistView(body, 25, 49)),
       cpuHex: _hex(Uint8List.sublistView(body, 49, 79)),
       hardwareFamily: u32(body, 79),
@@ -587,10 +576,11 @@ HelloInfo parseHello(Uint8List payload) {
 /// Read the NUL-terminated ASCII token at [start]. Returns '' if the byte at
 /// [start] is non-printable (i.e. there is no clean token there) — so a wrong
 /// offset yields nothing rather than garbage.
-String _cstrAt(Uint8List b, int start) {
+String _cstrAt(Uint8List b, int start, [int? end]) {
   if (start < 0 || start >= b.length) return '';
   final sb = StringBuffer();
-  for (int i = start; i < b.length; i++) {
+  final stop = end == null || end > b.length ? b.length : end;
+  for (int i = start; i < stop; i++) {
     final c = b[i];
     if (c == 0) break; // NUL terminator
     if (c < 0x20 || c >= 0x7F) return ''; // non-printable → not a clean token
@@ -600,16 +590,8 @@ String _cstrAt(Uint8List b, int start) {
 }
 
 /// A WHOOP serial: 6–13 chars, alphanumeric only (no spaces/punctuation).
-bool _validSerial(String s) {
-  if (s.length < 6 || s.length > 13) return false;
-  for (final c in s.codeUnits) {
-    final isDigit = c >= 0x30 && c <= 0x39;
-    final isUpper = c >= 0x41 && c <= 0x5A;
-    final isLower = c >= 0x61 && c <= 0x7A;
-    if (!(isDigit || isUpper || isLower)) return false;
-  }
-  return true;
-}
+bool _validSerial(String s) => _serialRe.hasMatch(s);
+final _serialRe = RegExp(r'^[0-9A-Za-z]{6,13}$');
 
 // ── EVENT (0x30) ─────────────────────────────────────────────────────────────
 class EventInfo {
