@@ -241,7 +241,7 @@ class V24Status {
     final v = measurementWindowByte;
     if (v == 0) return V24WindowByteClass.none;
     if (percentLikeValue != null) return V24WindowByteClass.percentLike;
-    if (v & 0x40 == 0 &&
+    if (_kStatusBytes.contains(v) &&
         slots.length >= 3 &&
         (_kPercentLikePairs[slots[1].driveCode]?.contains(slots[2].driveCode) ??
             false)) {
@@ -249,6 +249,14 @@ class V24Status {
     }
     return V24WindowByteClass.unknown;
   }
+
+  /// The 23 status bytes seen on one strap (1,726 records). All have bit 0x40
+  /// clear. An explicit list: an unseen combination of bits, or any value
+  /// outside 0-255, stays [V24WindowByteClass.unknown].
+  static const Set<int> _kStatusBytes = {
+    0x01, 0x02, 0x03, 0x04, 0x08, 0x10, 0x14, 0x18, 0x20, 0x24, 0x28, 0x30, //
+    0x34, 0x38, 0x80, 0x84, 0x88, 0x90, 0x94, 0x98, 0xa0, 0xa4, 0xa8,
+  };
 
   /// [measurementWindowByte] when it is a status byte
   /// ([V24WindowByteClass.status]), else null. Read it as a bit set; the bits
@@ -276,10 +284,12 @@ enum V24WindowByteClass {
   /// A value in 77-100 under a listed drive pair: [V24Status.percentLikeValue].
   percentLike,
 
-  /// Bit 0x40 clear under a listed drive pair: [V24Status.statusBits].
+  /// One of the 23 status bytes seen, under a listed drive pair:
+  /// [V24Status.statusBits]. All have bit 0x40 clear.
   status,
 
-  /// Anything else that is non-zero, such as 0x48, or any non-zero byte under
+  /// Anything else that is non-zero: 0x48, a byte with 0x40 clear that is
+  /// not in the seen list, any value outside 0-255, or any non-zero byte under
   /// an unlisted pair.
   unknown,
 }
