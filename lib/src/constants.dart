@@ -319,6 +319,9 @@ const Set<int> dangerousCmds = {
   0x8E,
   0x8F,
   0x90,
+  // 0x2D is in [OpcodeSafety.destructive] but has no Cmd.* constant, so it was
+  // never enforced here.
+  0x2D,
 };
 
 /// Historical-data record type (inner[1] of a 0x2F / data packet).

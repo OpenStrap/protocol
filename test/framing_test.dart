@@ -322,6 +322,10 @@ void main() {
       );
     });
 
+    test('every OpcodeSafety.destructive opcode is in dangerousCmds', () {
+      expect(dangerousCmds.containsAll(OpcodeSafety.destructive), isTrue);
+    });
+
     test('OpcodeSafety.destructive gen5 opcodes (142-144) are actually enforced', () {
       final gen5Destructive =
           OpcodeSafety.destructive.where((o) => o >= 142).toSet();
