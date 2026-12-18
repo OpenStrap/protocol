@@ -213,13 +213,13 @@ class V24Status {
   }
 
   /// [measurementWindowByte] when it is 77-100 AND slots 2/3 carry one of the
-  /// drive-code pairs in [_kPercentLikePairs] (11/6, 11/7, 11/8), else null.
-  /// On one strap a value in that range occurred only with those pairs: 11/6
-  /// in the first 85,331 records (482 records), then 11/8 and 11/7 on two
-  /// later nights (239 candidates, none under 11/6). Every other pair, seen
-  /// or unseen, gives null. Null too when there are fewer than three slots.
+  /// drive-code pairs in [_kPercentLikePairs] (11/6 to 11/11), else null.
+  /// On one strap (170,111 records, 103 measurement windows) a value in that
+  /// range occurred only with those pairs: 11/6 482 records, 11/7 149,
+  /// 11/8 448, 11/9 156, 11/10 17, 11/11 80. Every other pair, seen or
+  /// unseen, gives null. Null too when there are fewer than three slots.
   ///
-  /// The pair only gates the value: drive codes 7 and 8 have no known
+  /// The pair only gates the value: drive codes 7, 8, 9 and 11 have no known
   /// descriptor value, so [slotsConfiguredOn] stays null for them.
   int? get percentLikeValue => slots.length >= 3 &&
           (_kPercentLikePairs[slots[1].driveCode]
@@ -233,8 +233,55 @@ class V24Status {
   /// Slot-2 drive code -> slot-3 drive codes seen with percent-like values.
   /// An explicit allowlist: a pair not listed stays closed.
   static const Map<int, Set<int>> _kPercentLikePairs = {
-    11: {6, 7, 8},
+    11: {6, 7, 8, 9, 10, 11},
   };
+
+  /// What [measurementWindowByte] holds. See [V24WindowByteClass].
+  V24WindowByteClass get measurementWindowByteClass {
+    final v = measurementWindowByte;
+    if (v == 0) return V24WindowByteClass.none;
+    if (percentLikeValue != null) return V24WindowByteClass.percentLike;
+    if (v & 0x40 == 0 &&
+        slots.length >= 3 &&
+        (_kPercentLikePairs[slots[1].driveCode]?.contains(slots[2].driveCode) ??
+            false)) {
+      return V24WindowByteClass.status;
+    }
+    return V24WindowByteClass.unknown;
+  }
+
+  /// [measurementWindowByte] when it is a status byte
+  /// ([V24WindowByteClass.status]), else null. Read it as a bit set; the bits
+  /// overlap. Their meanings are not established.
+  int? get statusBits => measurementWindowByteClass == V24WindowByteClass.status
+      ? measurementWindowByte
+      : null;
+}
+
+/// The three kinds of non-zero [V24Status.measurementWindowByte].
+///
+/// On one strap (170,111 records) the byte was 0 outside measurement windows
+/// (slots 2/3 on the idle code 12) in every record. Inside windows (3,059
+/// records, all under the pairs 11/6 to 11/11) it was a value in 77-100 in
+/// 1,332 records and a byte with bit 0x40 clear in 1,726. 77-100 all have
+/// 0x40 set, so the two never overlap. One record held 72 (0x48), which fits
+/// neither. Bits seen in status bytes: 0x01 6, 0x02 11, 0x04 72, 0x08 227,
+/// 0x10 451, 0x20 1,002, 0x80 910; 0x10 sits mostly at window positions 1-4.
+/// Parsing bits inside a percent-like value would invent flags: keep the
+/// classes apart.
+enum V24WindowByteClass {
+  /// The byte is 0.
+  none,
+
+  /// A value in 77-100 under a listed drive pair: [V24Status.percentLikeValue].
+  percentLike,
+
+  /// Bit 0x40 clear under a listed drive pair: [V24Status.statusBits].
+  status,
+
+  /// Anything else that is non-zero, such as 0x48, or any non-zero byte under
+  /// an unlisted pair.
+  unknown,
 }
 
 /// Decode inner[72:92] (and the raw beat-quality / motion fields at inner[27:29],

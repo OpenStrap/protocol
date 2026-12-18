@@ -142,8 +142,8 @@ void main() {
       artefact = [
         for (var k = 0; k < rr.length; k++)
           () {
-            final w = rr.sublist(k - 4 < 0 ? 0 : k - 4,
-                k + 5 > rr.length ? rr.length : k + 5)
+            final w = rr.sublist(
+                k - 4 < 0 ? 0 : k - 4, k + 5 > rr.length ? rr.length : k + 5)
               ..sort();
             final m = w[w.length ~/ 2];
             return rr[k] < 300 || rr[k] > 2000 || (rr[k] - m).abs() > 0.25 * m;
@@ -164,11 +164,9 @@ void main() {
     test('425 beats; artefact share by beatConfidence bin', () {
       expect(beats.length, 425);
       expect(share((s) => s.beatConfidence == 255), (8, 90)); // 8.9 %
-      expect(
-          share((s) => s.beatConfidence >= 200 && s.beatConfidence <= 254),
+      expect(share((s) => s.beatConfidence >= 200 && s.beatConfidence <= 254),
           (127, 310)); // 41 %
-      expect(
-          share((s) => s.beatConfidence >= 150 && s.beatConfidence <= 199),
+      expect(share((s) => s.beatConfidence >= 150 && s.beatConfidence <= 199),
           (13, 25)); // 52 %
       expect(share((s) => s.beatConfidence < 150), (0, 0));
     });
@@ -185,8 +183,7 @@ void main() {
         expect(s.qualityFlags28, b[28]);
         expect(s.beatConfidence, b[31]);
       }
-      expect(
-          parseV24Status(_with(records.first, {31: 7}))!.beatConfidence, 7);
+      expect(parseV24Status(_with(records.first, {31: 7}))!.beatConfidence, 7);
     });
 
     test('motion intensity: still median 0.008, none above 0.03; wake 0.041',
@@ -244,12 +241,12 @@ void main() {
       }
     });
 
-    test('percentLikeValue opens only for drive pairs 11/6, 11/7 and 11/8', () {
+    test('percentLikeValue opens only for drive pairs 11/6 to 11/11', () {
       for (var c2 = 0; c2 < 16; c2++) {
         for (var c3 = 0; c3 < 16; c3++) {
-          final s = parseV24Status(
-              _with(records.first, {77: c2, 79: c3, 82: 97}))!;
-          final allowed = c2 == 11 && (c3 == 6 || c3 == 7 || c3 == 8);
+          final s =
+              parseV24Status(_with(records.first, {77: c2, 79: c3, 82: 97}))!;
+          final allowed = c2 == 11 && c3 >= 6 && c3 <= 11;
           expect(s.percentLikeValue, allowed ? 97 : isNull, reason: '$c2/$c3');
           expect(s.measurementWindowByte, 97);
           final known2 = c2 == 11, known3 = c3 == 6 || c3 == 10;
@@ -268,14 +265,14 @@ void main() {
     test('single-byte fields come from their own offsets', () {
       final s = parseV24Status(
           _with(records.first, {82: 11, 84: 22, 85: 33, 86: 44, 87: 55}))!;
-      expect(
-          [s.measurementWindowByte, s.motionByte, s.sessionClassByte],
+      expect([s.measurementWindowByte, s.motionByte, s.sessionClassByte],
           [11, 33, 55]);
     });
 
-    test('11/7 and 11/8: the value is exposed, the slot config stays unknown',
+    test(
+        '11/7, 11/8, 11/9, 11/11: the value is exposed, the slot config stays unknown',
         () {
-      for (final c3 in [7, 8]) {
+      for (final c3 in [7, 8, 9, 11]) {
         final s =
             parseV24Status(_with(records.first, {77: 11, 79: c3, 82: 89}))!;
         expect(s.percentLikeValue, 89, reason: '11/$c3');
@@ -293,7 +290,8 @@ void main() {
       // The idle pair and two near-miss pairs stay closed.
       for (final p in [
         [12, 12],
-        [11, 9],
+        [11, 5],
+        [11, 12],
         [10, 7]
       ]) {
         final s =
@@ -376,9 +374,79 @@ void main() {
       expect(
           parseV24Status(Uint8List.sublistView(records.first, 0, 95)), isNull);
       expect(parseV24Status(records.first), isNotNull);
-      expect(
-          parseV24Status(Uint8List.fromList([...records.first, 0])), isNull);
+      expect(parseV24Status(Uint8List.fromList([...records.first, 0])), isNull);
       expect(parseV24Status(_with(records.first, {76: 0x00})), isNull);
+    });
+  });
+
+  group('measurement window byte class', () {
+    V24Status at(int c2, int c3, int v) =>
+        parseV24Status(_with(records.first, {77: c2, 79: c3, 82: v}))!;
+
+    test('0 is none under any pair', () {
+      for (final p in [
+        [12, 12],
+        [11, 6],
+        [11, 11],
+        [3, 4]
+      ]) {
+        final s = at(p[0], p[1], 0);
+        expect(s.measurementWindowByteClass, V24WindowByteClass.none);
+        expect(s.statusBits, isNull);
+        expect(s.percentLikeValue, isNull);
+      }
+    });
+
+    test('every non-zero byte under a listed pair falls in exactly one class',
+        () {
+      for (var c3 = 6; c3 <= 11; c3++) {
+        for (var v = 1; v < 256; v++) {
+          final s = at(11, c3, v);
+          final cls = s.measurementWindowByteClass;
+          if (v >= 77 && v <= 100) {
+            expect(cls, V24WindowByteClass.percentLike, reason: '11/$c3 $v');
+            expect(s.percentLikeValue, v);
+            expect(s.statusBits, isNull);
+          } else if (v & 0x40 == 0) {
+            expect(cls, V24WindowByteClass.status, reason: '11/$c3 $v');
+            expect(s.statusBits, v);
+            expect(s.percentLikeValue, isNull);
+          } else {
+            expect(cls, V24WindowByteClass.unknown, reason: '11/$c3 $v');
+            expect(s.statusBits, isNull);
+            expect(s.percentLikeValue, isNull);
+          }
+          expect(s.measurementWindowByte, v);
+        }
+      }
+    });
+
+    test('observed status bytes are status; 0x48 is unknown', () {
+      for (final v in [0x01, 0x02, 0x03, 0x04, 0x08, 0x10, 0x14, 0x20, 0xa0]) {
+        expect(at(11, 8, v).statusBits, v, reason: '$v');
+      }
+      // 0x48 has bit 0x40 set and is below 77: neither a value nor a status.
+      expect(at(11, 8, 0x48).measurementWindowByteClass,
+          V24WindowByteClass.unknown);
+      // A percent-like value is never read as bits (97 = 0x61 would be 0x01).
+      expect(at(11, 6, 97).statusBits, isNull);
+    });
+
+    test('non-zero bytes under unlisted pairs are unknown', () {
+      for (final p in [
+        [12, 12],
+        [11, 5],
+        [11, 12],
+        [10, 6]
+      ]) {
+        for (final v in [0x20, 97]) {
+          final s = at(p[0], p[1], v);
+          expect(s.measurementWindowByteClass, V24WindowByteClass.unknown,
+              reason: '${p[0]}/${p[1]} $v');
+          expect(s.statusBits, isNull);
+          expect(s.percentLikeValue, isNull);
+        }
+      }
     });
   });
 }
