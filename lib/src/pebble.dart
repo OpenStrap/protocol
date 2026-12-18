@@ -94,7 +94,9 @@ class PebbleFrameReassembler {
   /// the PPoGATT transport resets.
   void reset() {
     _buf.clear();
-    _lastSerial = null;
+    // After a PPoGATT reset the watch numbers from 0, so only serial 0 may
+    // start the stream; if 0 is lost, 1 must not become the buffer head.
+    _lastSerial = 0x1f;
     _taken = 0;
   }
 
