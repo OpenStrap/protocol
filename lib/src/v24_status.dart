@@ -168,10 +168,11 @@ class V24Status {
   ///
   /// - 0x04: set exactly when the HR byte (inner[17]) is 0 (465 records, no
   ///   exception); those records carry no R-R interval. See [hrGateSet].
-  /// - 0x01: set exactly when the slot-0 control byte (inner[75], see
-  ///   [V24SlotControl.flags]) has both 0x10 and 0x40 (127 records).
-  /// - 0x08: the slot-0 drive code changed between the previous two records.
-  /// - 0x10: the slot-0 lane codes (inner[74] bits 4-7) changed between the
+  /// - 0x01: set exactly when the control byte of slot index 0 (R11 slot 1;
+  ///   inner[75], see [V24SlotControl.flags]) has both 0x10 and 0x40 (127
+  ///   records).
+  /// - 0x08: that slot's drive code changed between the previous two records.
+  /// - 0x10: that slot's lane codes (inner[74] bits 4-7) changed between the
   ///   previous two records.
   ///
   /// 0x08 and 0x10 held in all records except 4 of the 46 that end a
