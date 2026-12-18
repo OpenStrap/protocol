@@ -91,6 +91,19 @@ void main() {
       expect(r.addPacket(pebblePpogattPackets(b, 4).first), isNull);
     });
 
+    test('a packet inside the 25-packet window is not mistaken for a repeat',
+        () {
+      final r = PebbleFrameReassembler();
+      final ps = pebblePpogattPackets(List.filled(19 * 20 + 25 * 19, 1), 0);
+      // serials 0..19 taken, then 20 is lost and 21..44 are in flight.
+      for (var i = 0; i < 20; i++) {
+        r.addPacket(ps[i]);
+      }
+      for (var i = 21; i < 45; i++) {
+        expect(r.addPacket(ps[i]), isNull, reason: 'serial ${i & 31}');
+      }
+    });
+
     test('a skipped packet is dropped until it is re-sent in order', () {
       final r = PebbleFrameReassembler();
       final pa = pebblePpogattPackets(a, 0);
