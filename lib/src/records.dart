@@ -26,7 +26,12 @@ class R24 {
   final int rrCount;
   final List<int> rrIntervalsMs;
 
-  /// Raw green-LED PPG ADC count @ inner[29] (frame[33]).
+  /// u16 @ inner[29] (frame[33]), kept raw. Despite the name it is not an
+  /// optical sample on WHOOP 4 (firmware 41.17.6.0): it packs several fields.
+  /// Bits 13-14 (inner[30] bits 5-6) repeat the activity state that
+  /// [parseV24Status] reads at inner[80]; the low nibble of inner[30] carries
+  /// a byte stream that [parseV24PackedOpticalWindow] decodes across a window
+  /// of records; the low byte is a separate sequence that is not decoded.
   final int ppgGreen;
 
   /// A u16 read at inner[31] (frame[35]).
