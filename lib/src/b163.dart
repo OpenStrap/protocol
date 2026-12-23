@@ -124,46 +124,65 @@ Uint32List _polyMul(Uint32List a, Uint32List b) {
   return out;
 }
 
-/// Reduces a wide (up to 326-bit) product modulo x^163 + x^7 + x^6 + x^3 + 1.
-Uint32List _reduce(Uint32List wide) {
-  final w = Uint32List.fromList(wide);
-  // Fold bits at or above 163 back in using the reduction relation
-  // x^163 = x^7 + x^6 + x^3 + 1.
-  for (var bit = 11 * 32 + 31; bit >= 163; bit--) {
-    final word = bit ~/ 32;
-    final off = bit % 32;
-    if ((w[word] >> off) & 1 == 0) continue;
-    w[word] ^= 1 << off;
-    final reduceBy = bit - 163;
-    for (final termShift in [0, 3, 6, 7]) {
-      final target = reduceBy + termShift;
-      final tw = target ~/ 32;
-      final tb = target % 32;
-      if (tw < w.length) w[tw] ^= 1 << tb;
-    }
+/// Reduces a wide (up to 326-bit) product modulo x^163 + x^7 + x^6 + x^3 + 1,
+/// a word at a time, using x^163 = x^7 + x^6 + x^3 + 1. Modifies [w].
+Uint32List _reduce(Uint32List w) {
+  // Bit 32*i lands at 32*(i-6) + 29, shifted by each term 0, 3, 6, 7.
+  for (var i = 11; i >= 6; i--) {
+    final t = w[i];
+    w[i - 6] ^= t << 29;
+    w[i - 5] ^= (t >>> 3) ^ t ^ (t << 3) ^ (t << 4);
+    w[i - 4] ^= (t >>> 29) ^ (t >>> 28);
   }
-  return Uint32List.fromList(w.sublist(0, _words));
+  // Bits 163..191 of the top word.
+  final t = w[5] >>> 3;
+  w[0] ^= t ^ (t << 3) ^ (t << 6) ^ (t << 7);
+  w[1] ^= (t >>> 26) ^ (t >>> 25);
+  w[5] &= 7;
+  return w.sublist(0, _words);
 }
 
 Uint32List _mulMod(Uint32List a, Uint32List b) => _reduce(_polyMul(a, b));
 
-Uint32List _sqrMod(Uint32List a) => _mulMod(a, a);
+// Interleaves a zero after every bit of a 16-bit value.
+int _spread(int x) {
+  x = (x | (x << 8)) & 0x00ff00ff;
+  x = (x | (x << 4)) & 0x0f0f0f0f;
+  x = (x | (x << 2)) & 0x33333333;
+  return (x | (x << 1)) & 0x55555555;
+}
+
+// Squaring in GF(2^m) has no cross terms: spread the bits, then reduce.
+Uint32List _sqrMod(Uint32List a) {
+  final wide = Uint32List(12);
+  for (var i = 0; i < _words; i++) {
+    wide[2 * i] = _spread(a[i] & 0xffff);
+    wide[2 * i + 1] = _spread(a[i] >>> 16);
+  }
+  return _reduce(wide);
+}
 
 /// Multiplicative inverse mod the field polynomial: `a^-1 = a^(2^163 - 2)`,
-/// since the field's multiplicative group has order `2^163 - 1`. Plain
-/// left-to-right square-and-multiply over the exponent's 163 bits (bit 0 is
-/// 0, bits 1..162 are 1) — a fixed-length loop, so it always terminates,
-/// unlike a degree-tracking extended-Euclidean variant.
+/// since the field's multiplicative group has order `2^163 - 1`. Itoh-Tsujii:
+/// build `a^(2^k - 1)` along the bits of k = 162, then square once. A
+/// fixed-length chain (9 multiplies), so it always terminates.
 Uint32List _invert(Uint32List a) {
   if (_isZero(a)) throw B163Error('cannot invert zero');
-  var result = Uint32List.fromList(_one);
-  for (var bit = 162; bit >= 0; bit--) {
-    result = _sqrMod(result);
-    if (bit != 0) {
-      result = _mulMod(result, a);
+  var result = a;
+  var k = 1;
+  for (var bit = 6; bit >= 0; bit--) {
+    var shifted = result;
+    for (var i = 0; i < k; i++) {
+      shifted = _sqrMod(shifted);
+    }
+    result = _mulMod(shifted, result);
+    k *= 2;
+    if ((162 >> bit) & 1 != 0) {
+      result = _mulMod(_sqrMod(result), a);
+      k += 1;
     }
   }
-  return result;
+  return _sqrMod(result);
 }
 
 _Point _pointAdd(_Point p, _Point q) {

@@ -49,4 +49,19 @@ void main() {
     badPub[0] ^= 0xff;
     expect(() => sharedSecret(priv, badPub), throwsA(isA<B163Error>()));
   });
+
+  // Pinned from the bit-by-bit field arithmetic this file used to have; each
+  // round feeds the next, so one wrong reduction anywhere changes the result.
+  test('40 chained handshakes give the same bytes as the reference', () {
+    var seed = unhex(ecdh['privA_in'] as String);
+    for (var i = 0; i < 40; i++) {
+      final a = keypairFrom(seed);
+      final b = keypairFrom(Uint8List.fromList(a.publicKey.sublist(0, 24)));
+      final shared = sharedSecret(a.privateKey, b.publicKey);
+      expect(sharedSecret(b.privateKey, a.publicKey), shared);
+      seed = Uint8List.fromList(
+          [for (var j = 0; j < 24; j++) shared[j] ^ a.publicKey[24 + j]]);
+    }
+    expect(hex(seed), '5b84cddf3763690dc51f72c3fceb950e9767999d03000000');
+  });
 }
