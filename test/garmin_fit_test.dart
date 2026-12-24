@@ -170,6 +170,18 @@ void main() {
         [(t0 + 3540, t0 + 3600, 'light')]);
   });
 
+  test('a sleep level with no time of its own is no stage and no boundary', () {
+    final w = FitWriter()
+      ..define(0, kFitMsgSpo2Data, [(253, 4, 0x86), (0, 1, 2)])
+      ..data(0, [...u32(fitTs(t0)), 96])
+      ..define(1, kFitMsgSleepLevel, [(0, 1, 0)])
+      ..data(1, [2])
+      ..define(2, kFitMsgSleepLevel, [(253, 4, 0x86), (0, 1, 0)])
+      ..data(2, [...u32(fitTs(t0) + 3600), 3]);
+    expect(fitSleepStages(parseFit(w.build())),
+        [(t0 + 3540, t0 + 3600, 'deep')]);
+  });
+
   test('duplicate sleep level timestamps do not shrink the cap', () {
     expect(fitSleepStages(sleep([(0, 3), (0, 3), (0, 3), (1800, 1)])), [
       (t0 - 60, t0, 'deep'),

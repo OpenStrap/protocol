@@ -357,7 +357,7 @@ List<(int, int, String)> fitSleepStages(List<FitMessage> m,
   final starts = <int>{};
   for (final x in m) {
     final t = x.timestamp;
-    if (t == null) continue;
+    if (t == null || !x.timed) continue;
     if (x.global == kFitMsgSleepLevel) {
       final level = x.int_(0) ?? -1;
       final valid = level >= 1 && level <= 4;
