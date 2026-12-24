@@ -34,16 +34,18 @@ const int kFitMsgHrvStatusSummary = 370;
 
 /// One decoded data message: its global number, its fields by field number
 /// (scalars as num, arrays as List, strings as String; invalid values are
-/// absent), and its timestamp in Unix seconds when it has one. [bases] is the
+/// absent), and its timestamp in Unix seconds when it has one. [timed] is
+/// false when that time is only the last one seen before it. [bases] is the
 /// declared base type of every field in the message's definition, invalid or
 /// not, so a reader can tell "not sent" from "sent but unusable".
 class FitMessage {
   final int global;
   final Map<int, Object> fields;
   final int? timestamp;
+  final bool timed;
   final Map<int, int> bases;
   const FitMessage(this.global, this.fields, this.timestamp,
-      {this.bases = const {}});
+      {this.timed = true, this.bases = const {}});
 
   /// [int_] for a field the profile types as a date_time: null when the
   /// field was declared as a float, since a float32 time is rounded by tens
@@ -176,9 +178,9 @@ List<FitMessage> parseFit(List<int> bytes) {
       }
       final def = defs[local];
       if (def == null) throw const FormatException('FIT: undefined local');
-      final (msg, next, ts) = _data(d, i, def, lastTs, lastMonTs);
+      final (msg, next, ts) = _data(d, i, def, lastTs, lastMonTs, stamped: true);
       out.add(msg);
-      if (def.global == kFitMsgMonitoring && msg.timestamp != null) {
+      if (def.global == kFitMsgMonitoring && msg.timed) {
         lastMonTs = msg.timestamp! - kFitEpochOffset;
       }
       i = next;
@@ -217,7 +219,7 @@ List<FitMessage> parseFit(List<int> bytes) {
       if (def == null) throw const FormatException('FIT: undefined local');
       final (msg, next, ts) = _data(d, i, def, lastTs, lastMonTs);
       out.add(msg);
-      if (def.global == kFitMsgMonitoring && msg.timestamp != null) {
+      if (def.global == kFitMsgMonitoring && msg.timed) {
         lastMonTs = msg.timestamp! - kFitEpochOffset;
       }
       i = next;
@@ -247,7 +249,8 @@ int? _timeField(Map<int, Object> fields, List<_Field> definition, int num) {
 }
 
 (FitMessage, int, int?) _data(
-    ByteData d, int at, _Def def, int? lastTs, int? lastMonTs) {
+    ByteData d, int at, _Def def, int? lastTs, int? lastMonTs,
+    {bool stamped = false}) {
   final fields = <int, Object>{};
   var i = at;
   for (final f in def.fields) {
@@ -288,6 +291,7 @@ int? _timeField(Map<int, Object> fields, List<_Field> definition, int num) {
   final unix = (ts ?? lastTs) == null ? null : (ts ?? lastTs)! + kFitEpochOffset;
   return (
     FitMessage(def.global, fields, unix,
+        timed: unix != null && (ts != null || stamped),
         bases: {for (final f in def.fields) f.num: f.base}),
     i,
     ts
@@ -327,16 +331,22 @@ Map<DateTime, int> fitDailySteps(List<FitMessage> m) {
 }
 
 /// Whether [x] marks the start of a sleep: event 74 (field 0) of type 0
-/// (field 1).
+/// (field 1), with a time of its own.
 bool fitIsSleepStart(FitMessage x) =>
-    x.global == kFitMsgEvent && x.int_(0) == 74 && x.int_(1) == 0;
+    x.global == kFitMsgEvent &&
+    x.timed &&
+    x.int_(0) == 74 &&
+    x.int_(1) == 0;
+
+/// No single stage lasts longer: a sleep cycle of several is about 90 min.
+const int _maxStageSec = 2 * 3600;
 
 /// The watch's sleep stages as (startSec, endSec, stage) with stage one of
 /// 'wake' | 'light' | 'deep' | 'rem'. A record's timestamp is the END of its
 /// stage: each level covers the time since the record before it, or since the
 /// sleep-start event. A first record with neither gets [firstLevelSeconds].
 /// The reach back to another record is capped at 5x the median record spacing
-/// (min 5 min) so a hole or a second session in the file is not filled in.
+/// (min 5 min, max 2 h) so a hole or a second session in the file is not filled in.
 /// Unmeasurable or invalid periods are dropped but still bound the level
 /// after them.
 // ponytail: end-of-stage is how Gadgetbridge reads real watches; no captured
@@ -350,7 +360,8 @@ List<(int, int, String)> fitSleepStages(List<FitMessage> m,
     if (t == null) continue;
     if (x.global == kFitMsgSleepLevel) {
       final level = x.int_(0) ?? -1;
-      if (level > 0 || !levels.containsKey(t)) levels[t] = level;
+      final valid = level >= 1 && level <= 4;
+      if (valid || !levels.containsKey(t)) levels[t] = level;
     } else if (fitIsSleepStart(x)) {
       starts.add(t);
       levels.putIfAbsent(t, () => -1);
@@ -360,7 +371,9 @@ List<(int, int, String)> fitSleepStages(List<FitMessage> m,
   final gaps = [
     for (var k = 1; k < times.length; k++) times[k] - times[k - 1],
   ]..sort();
-  final maxGap = gaps.isEmpty ? 300 : max(300, 5 * gaps[(gaps.length - 1) ~/ 2]);
+  final maxGap = gaps.isEmpty
+      ? 300
+      : min(_maxStageSec, max(300, 5 * gaps[(gaps.length - 1) ~/ 2]));
   final out = <(int, int, String)>[];
   for (var k = 0; k < times.length; k++) {
     final t = times[k];
@@ -379,7 +392,7 @@ List<(int, int, String)> fitSleepStages(List<FitMessage> m,
         : starts.contains(times[k - 1])
             ? times[k - 1]
             : max(times[k - 1], t - maxGap);
-    out.add((start, t, stage));
+    if (t > start) out.add((start, t, stage));
   }
   return out;
 }

@@ -69,6 +69,20 @@ void main() {
         [(t0, 62), (t0 + 180, 70), (t0 + 240, 71)]);
   });
 
+  test('a monitoring record with no time of its own does not move timestamp_16',
+      () {
+    final w = FitWriter()
+      ..define(0, kFitMsgMonitoring, [(253, 4, 0x86), (27, 1, 2)])
+      ..data(0, [...u32(fitTs(t0)), 62])
+      ..define(1, kFitMsgSpo2Data, [(253, 4, 0x86), (0, 1, 2)])
+      ..data(1, [...u32(fitTs(t0) + 200), 96])
+      ..define(2, kFitMsgMonitoring, [(3, 4, 0x86)])
+      ..data(2, u32(100))
+      ..define(3, kFitMsgMonitoring, [(26, 2, 0x84), (27, 1, 2)])
+      ..data(3, [...u16((fitTs(t0) + 180) & 0xffff), 70]);
+    expect(fitMonitoringHr(parseFit(w.build())), [(t0, 62), (t0 + 180, 70)]);
+  });
+
   test('steps: activity type falls back to the low bits of field 24', () {
     final w = FitWriter()
       ..define(0, kFitMsgMonitoring, [(253, 4, 0x86), (3, 4, 0x86), (24, 1, 0x0d)])
@@ -133,6 +147,27 @@ void main() {
       (t0, t0 + 60, 'light'),
       (t0 + 35700, t0 + 36000, 'wake'),
     ]);
+  });
+
+  test('a hole in a file of two records is not one long stage', () {
+    expect(fitSleepStages(sleep([(0, 1), (36000, 2)])).last,
+        (t0 + 36000 - 2 * 3600, t0 + 36000, 'light'));
+  });
+
+  test('an unknown level does not replace a valid one at the same time', () {
+    expect(fitSleepStages(sleep([(0, 2), (0, 5)])), [(t0 - 60, t0, 'light')]);
+  });
+
+  test('a sleep start with no time of its own is not an onset', () {
+    final w = FitWriter()
+      ..define(0, kFitMsgSpo2Data, [(253, 4, 0x86), (0, 1, 2)])
+      ..data(0, [...u32(fitTs(t0)), 96])
+      ..define(1, kFitMsgEvent, [(0, 1, 0), (1, 1, 0)])
+      ..data(1, [74, 0])
+      ..define(2, kFitMsgSleepLevel, [(253, 4, 0x86), (0, 1, 0)])
+      ..data(2, [...u32(fitTs(t0) + 3600), 2]);
+    expect(fitSleepStages(parseFit(w.build())),
+        [(t0 + 3540, t0 + 3600, 'light')]);
   });
 
   test('duplicate sleep level timestamps do not shrink the cap', () {
