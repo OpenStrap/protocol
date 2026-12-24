@@ -16,7 +16,6 @@ import 'records.dart';
 // ── little-endian helpers over a byte list ──────────────────────────────────
 ByteData _bd(Uint8List b) => b.buffer.asByteData(b.offsetInBytes, b.length);
 int u16(Uint8List b, int o) => _bd(b).getUint16(o, Endian.little);
-int i16(Uint8List b, int o) => _bd(b).getInt16(o, Endian.little);
 int u32(Uint8List b, int o) => _bd(b).getUint32(o, Endian.little);
 double f32(Uint8List b, int o) => _bd(b).getFloat32(o, Endian.little);
 
