@@ -55,6 +55,20 @@ void main() {
     expect(fitDailySteps(m), {DateTime(2026, 10, 4): 290});
   });
 
+  test('timestamp_16 counts from the last monitoring record, not a later spo2',
+      () {
+    final w = FitWriter()
+      ..define(0, kFitMsgMonitoring, [(253, 4, 0x86), (27, 1, 2)])
+      ..data(0, [...u32(fitTs(t0)), 62])
+      ..define(1, kFitMsgSpo2Data, [(253, 4, 0x86), (0, 1, 2)])
+      ..data(1, [...u32(fitTs(t0) + 200), 96])
+      ..define(2, kFitMsgMonitoring, [(26, 2, 0x84), (27, 1, 2)])
+      ..data(2, [...u16((fitTs(t0) + 180) & 0xffff), 70])
+      ..data(2, [...u16((fitTs(t0) + 240) & 0xffff), 71]);
+    expect(fitMonitoringHr(parseFit(w.build())),
+        [(t0, 62), (t0 + 180, 70), (t0 + 240, 71)]);
+  });
+
   test('steps: activity type falls back to the low bits of field 24', () {
     final w = FitWriter()
       ..define(0, kFitMsgMonitoring, [(253, 4, 0x86), (3, 4, 0x86), (24, 1, 0x0d)])
@@ -73,37 +87,59 @@ void main() {
     expect(hr.last.$1, base + 34 + kFitEpochOffset);
   });
 
-  test('sleep levels become stage spans; invalid values are absent', () {
-    final w = FitWriter()..define(0, kFitMsgSleepLevel, [(253, 4, 0x86), (0, 1, 0)]);
-    for (final (min, level) in [(0, 2), (30, 3), (90, 4), (120, 1), (125, 0xff)]) {
-      w.data(0, [...u32(fitTs(t0) + min * 60), level]);
+  // Sleep level records at (seconds after t0, level), after a sleep-start
+  // event at each of [starts].
+  List<FitMessage> sleep(List<(int, int)> levels, {List<int> starts = const []}) {
+    final w = FitWriter()
+      ..define(0, kFitMsgSleepLevel, [(253, 4, 0x86), (0, 1, 0)])
+      ..define(1, kFitMsgEvent, [(253, 4, 0x86), (0, 1, 0), (1, 1, 0)]);
+    for (final sec in starts) {
+      w.data(1, [...u32(fitTs(t0) + sec), 74, 0]);
     }
-    expect(fitSleepStages(parseFit(w.build())), [
-      (t0, t0 + 1800, 'light'),
-      (t0 + 1800, t0 + 5400, 'deep'),
-      (t0 + 5400, t0 + 7200, 'rem'),
-      (t0 + 7200, t0 + 7500, 'wake'),
-    ]);
+    for (final (sec, level) in levels) {
+      w.data(0, [...u32(fitTs(t0) + sec), level]);
+    }
+    return parseFit(w.build());
+  }
+
+  test('a sleep level ends at its record; invalid values are absent', () {
+    expect(
+        fitSleepStages(sleep(
+            [(1800, 2), (5400, 3), (7200, 4), (7500, 0xff), (7800, 1)],
+            starts: [0])),
+        [
+          (t0, t0 + 1800, 'light'),
+          (t0 + 1800, t0 + 5400, 'deep'),
+          (t0 + 5400, t0 + 7200, 'rem'),
+          (t0 + 7500, t0 + 7800, 'wake'),
+        ]);
+  });
+
+  test('a sleep start is not capped, and does not hide a level at its time',
+      () {
+    expect(
+        fitSleepStages(
+            sleep([(3600, 2), (3660, 3), (3720, 3)], starts: [0, 3720])),
+        [
+          (t0, t0 + 3600, 'light'),
+          (t0 + 3600, t0 + 3660, 'deep'),
+          (t0 + 3660, t0 + 3720, 'deep'),
+        ]);
   });
 
   test('sleep level gaps are capped, not stretched across a hole', () {
-    final w = FitWriter()..define(0, kFitMsgSleepLevel, [(253, 4, 0x86), (0, 1, 0)]);
-    for (final (sec, level) in [(0, 3), (60, 2), (36000, 1)]) {
-      w.data(0, [...u32(fitTs(t0) + sec), level]);
-    }
-    expect(fitSleepStages(parseFit(w.build())), [
-      (t0, t0 + 60, 'deep'),
-      (t0 + 60, t0 + 360, 'light'),
-      (t0 + 36000, t0 + 36060, 'wake'),
+    expect(fitSleepStages(sleep([(0, 3), (60, 2), (36000, 1)])), [
+      (t0 - 60, t0, 'deep'),
+      (t0, t0 + 60, 'light'),
+      (t0 + 35700, t0 + 36000, 'wake'),
     ]);
   });
 
   test('duplicate sleep level timestamps do not shrink the cap', () {
-    final w = FitWriter()..define(0, kFitMsgSleepLevel, [(253, 4, 0x86), (0, 1, 0)]);
-    for (final (sec, level) in [(0, 3), (0, 3), (0, 3), (1800, 1)]) {
-      w.data(0, [...u32(fitTs(t0) + sec), level]);
-    }
-    expect(fitSleepStages(parseFit(w.build())).first, (t0, t0 + 1800, 'deep'));
+    expect(fitSleepStages(sleep([(0, 3), (0, 3), (0, 3), (1800, 1)])), [
+      (t0 - 60, t0, 'deep'),
+      (t0, t0 + 1800, 'wake'),
+    ]);
   });
 
   test('HRV summary, resting HR, SpO2, respiration, big-endian definitions',

@@ -23,6 +23,7 @@ import 'dart:typed_data';
 const int kFitEpochOffset = 631065600;
 
 const int kFitMsgFileId = 0;
+const int kFitMsgEvent = 21;
 const int kFitMsgMonitoring = 55;
 const int kFitMsgMonitoringHrData = 211;
 const int kFitMsgStressLevel = 227;
@@ -158,6 +159,9 @@ List<FitMessage> parseFit(List<int> bytes) {
   final defs = <int, _Def>{};
   final out = <FitMessage>[];
   int? lastTs; // FIT seconds
+  // The last monitoring record's time: what a timestamp_16 counts on from.
+  // Another message's later stamp would push an older minute 18 h ahead.
+  int? lastMonTs;
   var i = headerSize;
   while (i < end) {
     final h = b[i++];
@@ -172,8 +176,11 @@ List<FitMessage> parseFit(List<int> bytes) {
       }
       final def = defs[local];
       if (def == null) throw const FormatException('FIT: undefined local');
-      final (msg, next, ts) = _data(d, i, def, lastTs);
+      final (msg, next, ts) = _data(d, i, def, lastTs, lastMonTs);
       out.add(msg);
+      if (def.global == kFitMsgMonitoring && msg.timestamp != null) {
+        lastMonTs = msg.timestamp! - kFitEpochOffset;
+      }
       i = next;
       if (ts != null) lastTs = ts;
       if (i > end) throw const FormatException('FIT: record overruns data');
@@ -208,8 +215,11 @@ List<FitMessage> parseFit(List<int> bytes) {
     } else {
       final def = defs[local];
       if (def == null) throw const FormatException('FIT: undefined local');
-      final (msg, next, ts) = _data(d, i, def, lastTs);
+      final (msg, next, ts) = _data(d, i, def, lastTs, lastMonTs);
       out.add(msg);
+      if (def.global == kFitMsgMonitoring && msg.timestamp != null) {
+        lastMonTs = msg.timestamp! - kFitEpochOffset;
+      }
       i = next;
       if (ts != null) lastTs = ts;
     }
@@ -236,7 +246,8 @@ int? _timeField(Map<int, Object> fields, List<_Field> definition, int num) {
   throw FormatException('FIT: field $num is not an integer timestamp');
 }
 
-(FitMessage, int, int?) _data(ByteData d, int at, _Def def, int? lastTs) {
+(FitMessage, int, int?) _data(
+    ByteData d, int at, _Def def, int? lastTs, int? lastMonTs) {
   final fields = <int, Object>{};
   var i = at;
   for (final f in def.fields) {
@@ -265,13 +276,14 @@ int? _timeField(Map<int, Object> fields, List<_Field> definition, int num) {
   }
   i += def.devBytes;
   int? ts = _timeField(fields, def.fields, 253);
-  // timestamp_16 (monitoring field 26): low 16 bits relative to the last
-  // full timestamp.
+  // timestamp_16 (monitoring field 26): low 16 bits relative to the
+  // monitoring record before it, else to the last full timestamp.
   final ts16 = def.global == kFitMsgMonitoring
       ? _timeField(fields, def.fields, 26)
       : null;
-  if (ts == null && ts16 != null && lastTs != null) {
-    ts = lastTs + ((ts16 - (lastTs & 0xffff)) & 0xffff);
+  final ref = lastMonTs ?? lastTs;
+  if (ts == null && ts16 != null && ref != null) {
+    ts = ref + ((ts16 - (ref & 0xffff)) & 0xffff);
   }
   final unix = (ts ?? lastTs) == null ? null : (ts ?? lastTs)! + kFitEpochOffset;
   return (
@@ -314,39 +326,60 @@ Map<DateTime, int> fitDailySteps(List<FitMessage> m) {
   return out;
 }
 
+/// Whether [x] marks the start of a sleep: event 74 (field 0) of type 0
+/// (field 1).
+bool fitIsSleepStart(FitMessage x) =>
+    x.global == kFitMsgEvent && x.int_(0) == 74 && x.int_(1) == 0;
+
 /// The watch's sleep stages as (startSec, endSec, stage) with stage one of
-/// 'wake' | 'light' | 'deep' | 'rem'; each level runs until the next record
-/// (the last for [lastLevelSeconds]), capped at 5x the median record spacing
+/// 'wake' | 'light' | 'deep' | 'rem'. A record's timestamp is the END of its
+/// stage: each level covers the time since the record before it, or since the
+/// sleep-start event. A first record with neither gets [firstLevelSeconds].
+/// The reach back to another record is capped at 5x the median record spacing
 /// (min 5 min) so a hole or a second session in the file is not filled in.
-/// Unmeasurable or invalid periods are dropped but still end the level before
-/// them.
+/// Unmeasurable or invalid periods are dropped but still bound the level
+/// after them.
+// ponytail: end-of-stage is how Gadgetbridge reads real watches; no captured
+// sleep file of ours has confirmed it.
 List<(int, int, String)> fitSleepStages(List<FitMessage> m,
-    {int lastLevelSeconds = 60}) {
-  // A record with no valid level still ends the level before it.
-  final levels = [
-    for (final x in m)
-      if (x.global == kFitMsgSleepLevel && x.timestamp != null)
-        (x.timestamp!, x.int_(0) ?? -1),
-  ]..sort((a, b) => a.$1.compareTo(b.$1));
+    {int firstLevelSeconds = 60}) {
+  final levels = <int, int>{}; // time -> level, -1 when there is no valid one
+  final starts = <int>{};
+  for (final x in m) {
+    final t = x.timestamp;
+    if (t == null) continue;
+    if (x.global == kFitMsgSleepLevel) {
+      final level = x.int_(0) ?? -1;
+      if (level > 0 || !levels.containsKey(t)) levels[t] = level;
+    } else if (fitIsSleepStart(x)) {
+      starts.add(t);
+      levels.putIfAbsent(t, () => -1);
+    }
+  }
+  final times = levels.keys.toList()..sort();
   final gaps = [
-    for (var k = 1; k < levels.length; k++)
-      if (levels[k].$1 > levels[k - 1].$1) levels[k].$1 - levels[k - 1].$1,
+    for (var k = 1; k < times.length; k++) times[k] - times[k - 1],
   ]..sort();
   final maxGap = gaps.isEmpty ? 300 : max(300, 5 * gaps[(gaps.length - 1) ~/ 2]);
   final out = <(int, int, String)>[];
-  for (var k = 0; k < levels.length; k++) {
-    final (t, level) = levels[k];
-    final end = k + 1 < levels.length
-        ? min(levels[k + 1].$1, t + maxGap)
-        : t + lastLevelSeconds;
-    final stage = switch (level) {
+  for (var k = 0; k < times.length; k++) {
+    final t = times[k];
+    final stage = switch (levels[t]) {
       1 => 'wake',
       2 => 'light',
       3 => 'deep',
       4 => 'rem',
       _ => null,
     };
-    if (stage != null && end > t) out.add((t, end, stage));
+    if (stage == null) continue;
+    // A sleep start is not capped: the median moves as a file grows, and the
+    // night's onset must not move with it.
+    final start = k == 0
+        ? t - firstLevelSeconds
+        : starts.contains(times[k - 1])
+            ? times[k - 1]
+            : max(times[k - 1], t - maxGap);
+    out.add((start, t, stage));
   }
   return out;
 }
