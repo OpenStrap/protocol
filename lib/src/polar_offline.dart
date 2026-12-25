@@ -213,6 +213,9 @@ PolarRecording? parsePolarRecording(List<int> bytes, int type) {
     at += size;
     if (f[0] & 0x3F != type) {
       incomplete = true;
+      // The values of a heart rate file are one a second with no time of their
+      // own, so nothing after a hole can join the ones before it.
+      if (type == kPolarPmdMeasTypeOfflineHr) break;
       continue;
     }
     final t = ByteData.sublistView(f).getUint64(1, Endian.little);
@@ -223,9 +226,7 @@ PolarRecording? parsePolarRecording(List<int> bytes, int type) {
         // Type 1 follows each value with its quality and a corrected value.
         final step = frameType == 0 ? 1 : 3;
         if (frameType > 1 || data.isEmpty || data.length % step != 0) {
-          // The values are one a second with no time of their own, so nothing
-          // after a hole can join the ones before it.
-          incomplete = true;
+          incomplete = true; // a hole, as above
           at = b.length;
           continue;
         }

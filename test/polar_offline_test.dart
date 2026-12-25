@@ -119,6 +119,15 @@ void main() {
         ]),
         14)!;
     expect((hr.hr.join(','), hr.hrEndNs), ('60,0,62,63', (_unix + 1) * _s));
+    final foreign = parsePolarRecording(
+        _file([
+          _frame(14, _t * _s, 0, [60]),
+          _frame(9, (_t + 1) * _s, 0, [61]),
+          _frame(14, (_t + 2) * _s, 0, [62]),
+        ]),
+        14)!;
+    expect((foreign.hr.join(','), foreign.hrEndNs, foreign.incomplete),
+        ('60', _unix * _s, true));
     final c = parsePolarRecording(
         _file([
           _frame(7, _t * _s, 0, [..._f32(33.5), ..._f32(-300)]),
