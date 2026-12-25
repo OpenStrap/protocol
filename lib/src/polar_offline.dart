@@ -144,8 +144,9 @@ class PolarRecording {
   /// (Unix ns, degrees C).
   final List<(int, double)> skinTempC;
 
-  /// The file ends, or stops reading, before its last frame does.
-  final bool truncated;
+  /// The file holds more than was decoded: it ends inside a frame, or a frame
+  /// was skipped.
+  final bool incomplete;
 
   const PolarRecording({
     required this.type,
@@ -156,7 +157,7 @@ class PolarRecording {
     this.ppiEndNs = const [],
     this.acc = const [],
     this.skinTempC = const [],
-    this.truncated = false,
+    this.incomplete = false,
   });
 }
 
@@ -196,7 +197,7 @@ PolarRecording? parsePolarRecording(List<int> bytes, int type) {
   final ppiEndNs = <int?>[];
   final acc = <PolarAccSample>[];
   final temp = <(int, double)>[];
-  var truncated = false;
+  var incomplete = false;
   // The frame before, unless it was skipped: its samples' time is not the next
   // frame's to spread over.
   int? prev;
@@ -205,12 +206,15 @@ PolarRecording? parsePolarRecording(List<int> bytes, int type) {
     final size = at + 2 > b.length ? 0 : _uint(b, at, 2);
     at += 2;
     if (size < 10 || at + size > b.length) {
-      truncated = true;
+      incomplete = true;
       break;
     }
     final f = Uint8List.sublistView(b, at, at + size);
     at += size;
-    if (f[0] & 0x3F != type) continue;
+    if (f[0] & 0x3F != type) {
+      incomplete = true;
+      continue;
+    }
     final t = ByteData.sublistView(f).getUint64(1, Endian.little);
     final frameType = f[9];
     final data = Uint8List.sublistView(f, 10);
@@ -218,14 +222,20 @@ PolarRecording? parsePolarRecording(List<int> bytes, int type) {
       case kPolarPmdMeasTypeOfflineHr:
         // Type 1 follows each value with its quality and a corrected value.
         final step = frameType == 0 ? 1 : 3;
-        if (frameType > 1 || data.isEmpty || data.length % step != 0) continue;
+        if (frameType > 1 || data.isEmpty || data.length % step != 0) {
+          incomplete = true;
+          continue;
+        }
         for (var i = 0; i < data.length; i += step) {
           hr.add(data[i]);
         }
         hrEndNs = t == 0 ? null : t + _epochNs;
       case kPolarPmdMeasTypePpi:
         final beats = parsePolarPmdPpiFrame(f);
-        if (beats == null) continue;
+        if (beats == null) {
+          incomplete = true;
+          continue;
+        }
         final ends = List<int?>.filled(beats.length, null);
         if (t != 0) {
           var end = t + _epochNs;
@@ -240,6 +250,7 @@ PolarRecording? parsePolarRecording(List<int> bytes, int type) {
         final g = _accG(frameType, data, factor);
         final times = g == null ? null : _times(g.length, t, prev, rate);
         if (g == null || times == null) {
+          incomplete = true;
           if (rate != 0) prev = null;
           continue;
         }
@@ -251,6 +262,7 @@ PolarRecording? parsePolarRecording(List<int> bytes, int type) {
         final c = _celsius(frameType, data, factor);
         final times = c == null ? null : _times(c.length, t, prev, rate);
         if (c == null || times == null) {
+          incomplete = true;
           if (rate != 0) prev = null;
           continue;
         }
@@ -269,7 +281,7 @@ PolarRecording? parsePolarRecording(List<int> bytes, int type) {
     ppiEndNs: ppiEndNs,
     acc: acc,
     skinTempC: temp,
-    truncated: truncated,
+    incomplete: incomplete,
   );
 }
 

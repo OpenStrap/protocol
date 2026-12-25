@@ -73,7 +73,7 @@ void main() {
         ], settings: [0, 1, 2, 0]),
         2)!;
     expect(r.startSec, _unix);
-    expect(r.truncated, isFalse);
+    expect(r.incomplete, isTrue, reason: 'one frame was skipped');
     expect([for (final s in r.acc) (s.tsNs - _unix * _s) / _s],
         [0.5, 1, 2, 3, 4.5, 5, 3599.5, 3600]);
     expect((r.acc[0].zG, r.acc[1].yG), (1.0, -0.5));
@@ -105,6 +105,7 @@ void main() {
         ]),
         3)!;
     expect([for (final p in r.ppi) p.ppiMs], [1000, 800, 900]);
+    expect(r.incomplete, isFalse);
     expect(r.ppiEndNs, [_unix * _s - 800000000, _unix * _s, null]);
   });
 
@@ -138,7 +139,7 @@ void main() {
       _frame(14, (_t + 2) * _s, 0, [62, 63]),
     ]);
     final r = parsePolarRecording(whole.sublist(0, whole.length - 1), 14)!;
-    expect((r.hr.join(','), r.truncated), ('60,61', true));
+    expect((r.hr.join(','), r.incomplete), ('60,61', true));
   });
 
   test('a header that does not read is null', () {
