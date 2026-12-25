@@ -22,6 +22,7 @@ export 'src/garmin.dart';
 export 'src/ultrahuman.dart';
 export 'src/pb_lite.dart' show PbField, pbFields;
 export 'src/polar_data.dart';
+export 'src/polar_offline.dart';
 export 'src/polar_pftp.dart';
 export 'src/polar_pmd.dart';
 export 'src/colmi.dart';
@@ -34,8 +35,10 @@ export 'src/b163.dart';
 export 'src/huami2021_auth.dart';
 export 'src/huami2021_records.dart';
 export 'src/huami2021_fetch.dart';
+export 'src/huami2021_raw.dart';
 export 'src/pebble.dart';
 export 'src/garmin_fit.dart';
+export 'src/garmin_realtime.dart';
 export 'src/garmin_transfer.dart';
 
 // WHOOP 4 v24 record tail: step-like counter, temperature candidate, activity
