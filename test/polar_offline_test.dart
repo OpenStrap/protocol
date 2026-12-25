@@ -65,6 +65,9 @@ void main() {
         _file([
           _frame(2, (_t + 1) * _s, 1, [...xyz(0, 0, 1000), ...xyz(0, -500, 0)]),
           _frame(2, (_t + 3) * _s, 1, [...xyz(1, 2, 3), ...xyz(4, 5, 6)]),
+          // Not whole samples: skipped, and its second not spread over.
+          _frame(2, (_t + 4) * _s, 1, [1]),
+          _frame(2, (_t + 5) * _s, 1, [...xyz(1, 2, 3), ...xyz(4, 5, 6)]),
           // An hour later: the hole is not spread over.
           _frame(2, (_t + 3600) * _s, 1, [...xyz(1, 2, 3), ...xyz(4, 5, 6)]),
         ], settings: [0, 1, 2, 0]),
@@ -72,7 +75,7 @@ void main() {
     expect(r.startSec, _unix);
     expect(r.truncated, isFalse);
     expect([for (final s in r.acc) (s.tsNs - _unix * _s) / _s],
-        [0.5, 1, 2, 3, 3599.5, 3600]);
+        [0.5, 1, 2, 3, 4.5, 5, 3599.5, 3600]);
     expect((r.acc[0].zG, r.acc[1].yG), (1.0, -0.5));
   });
 
@@ -110,6 +113,7 @@ void main() {
         _file([
           _frame(14, _t * _s, 0, [60, 0, 62]),
           _frame(14, (_t + 1) * _s, 1, [63, 1, 64]),
+          _frame(14, (_t + 2) * _s, 1, [63, 1, 64, 65]),
         ]),
         14)!;
     expect((hr.hr.join(','), hr.hrEndNs), ('60,0,62,63', (_unix + 1) * _s));

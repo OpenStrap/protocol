@@ -48,10 +48,9 @@ List<(int, int)> parseHuami2021SecondHrBlocks(Uint8List b) {
     final start = bd.getUint32(0, Endian.little);
     final count = bd.getUint16(4, Endian.little);
     if (i + 6 + count > b.length) break;
-    for (var k = 0; k < count; k++) {
+    for (var k = 0; k < count && start >= _kMinEpochSec; k++) {
       final sec = start + k;
       final bpm = b[i + 6 + k];
-      if (sec < _kMinEpochSec) continue;
       if (bpm < _kMinBpm || bpm > _kMaxBpm) continue;
       bySecond[sec] = bpm;
     }

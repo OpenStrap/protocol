@@ -80,6 +80,15 @@ void main() {
       expect(parseHuami2021SecondHrBlocks(b), [(_sec, 90), (_sec + 1, 91)]);
     });
 
+    test('a block with an unset start is dropped, the next one kept', () {
+      expect(
+          parseHuami2021SecondHrBlocks(hrBlocks([
+            (_sec - 1, [70, 71]),
+            (_sec + 5, [72]),
+          ])),
+          [(_sec + 5, 72)]);
+    });
+
     test('a block past the end stops the walk', () {
       final good = hrBlocks([(_sec, [70, 71])]);
       final truncated = Uint8List.fromList([...good, 0x00, 0x01, 0x02]);

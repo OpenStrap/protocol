@@ -197,6 +197,8 @@ PolarRecording? parsePolarRecording(List<int> bytes, int type) {
   final acc = <PolarAccSample>[];
   final temp = <(int, double)>[];
   var truncated = false;
+  // The frame before, unless it was skipped: its samples' time is not the next
+  // frame's to spread over.
   int? prev;
 
   while (at < b.length) {
@@ -214,9 +216,10 @@ PolarRecording? parsePolarRecording(List<int> bytes, int type) {
     final data = Uint8List.sublistView(f, 10);
     switch (type) {
       case kPolarPmdMeasTypeOfflineHr:
-        if (frameType > 1) continue;
         // Type 1 follows each value with its quality and a corrected value.
-        for (var i = 0; i < data.length; i += frameType == 0 ? 1 : 3) {
+        final step = frameType == 0 ? 1 : 3;
+        if (frameType > 1 || data.isEmpty || data.length % step != 0) continue;
+        for (var i = 0; i < data.length; i += step) {
           hr.add(data[i]);
         }
         hrEndNs = t == 0 ? null : t + _epochNs;
@@ -236,7 +239,10 @@ PolarRecording? parsePolarRecording(List<int> bytes, int type) {
       case kPolarPmdMeasTypeAcc:
         final g = _accG(frameType, data, factor);
         final times = g == null ? null : _times(g.length, t, prev, rate);
-        if (g == null || times == null) continue;
+        if (g == null || times == null) {
+          if (rate != 0) prev = null;
+          continue;
+        }
         prev = t;
         for (final (i, s) in g.indexed) {
           acc.add(PolarAccSample(tsNs: times[i], xG: s[0], yG: s[1], zG: s[2]));
@@ -244,7 +250,10 @@ PolarRecording? parsePolarRecording(List<int> bytes, int type) {
       case kPolarPmdMeasTypeSkinTemp:
         final c = _celsius(frameType, data, factor);
         final times = c == null ? null : _times(c.length, t, prev, rate);
-        if (c == null || times == null) continue;
+        if (c == null || times == null) {
+          if (rate != 0) prev = null;
+          continue;
+        }
         prev = t;
         for (final (i, v) in c.indexed) {
           if (v >= 5 && v <= 50) temp.add((times[i], v));
