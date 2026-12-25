@@ -223,7 +223,10 @@ PolarRecording? parsePolarRecording(List<int> bytes, int type) {
         // Type 1 follows each value with its quality and a corrected value.
         final step = frameType == 0 ? 1 : 3;
         if (frameType > 1 || data.isEmpty || data.length % step != 0) {
+          // The values are one a second with no time of their own, so nothing
+          // after a hole can join the ones before it.
           incomplete = true;
+          at = b.length;
           continue;
         }
         for (var i = 0; i < data.length; i += step) {
