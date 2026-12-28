@@ -395,8 +395,10 @@ class ColmiActivitySlot {
   final int minuteOfDay;
   final int steps;
 
-  /// Ring units, already multiplied by 10 when the walk's header said so
-  /// (see [colmiActivityCaloriesX10]).
+  /// SMALL calories (1000 = 1 kcal), already multiplied by 10 when the walk's
+  /// header said so. Only right when [colmiActivitySlot] was given that
+  /// header's [colmiActivityCaloriesX10]: without it a scaled walk reads as a
+  /// tenth.
   final int calories;
 
   /// Raw ring units (believed metres); scale unconfirmed.

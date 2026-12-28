@@ -941,11 +941,6 @@ Uint8List cmdSetEventPackets(int seq, bool on,
         {BandProfile profile = BandProfile.gen4}) =>
     buildCommand(seq, Cmd.sendEventPackets, [on ? 0x01 : 0x00], profile);
 
-/// Read the optical front-end (AFE) parameters (0x3E) — `[0x01]`. Read-only;
-/// the SET twin (0x3D) is deliberately not built here.
-Uint8List cmdGetAfeParams(int seq, {BandProfile profile = BandProfile.gen4}) =>
-    buildCommand(seq, Cmd.getAfeParams, const [revision1], profile);
-
 /// Cancel an in-progress haptic buzz (0x7A) — `[0x01]`.
 Uint8List cmdStopHaptics(int seq, {BandProfile profile = BandProfile.gen4}) =>
     buildCommand(seq, Cmd.stopHaptics, const [revision1], profile);
