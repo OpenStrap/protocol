@@ -83,6 +83,22 @@ void main() {
     expect(fitMonitoringHr(parseFit(w.build())), [(t0, 62), (t0 + 180, 70)]);
   });
 
+  test('an older timestamp_16 does not turn the running clock back', () {
+    final base = fitTs(t0) & ~0x1f; // aligned
+    final w = FitWriter()
+      ..define(0, kFitMsgMonitoring, [(253, 4, 0x86), (27, 1, 2)])
+      ..data(0, [...u32(base), 62])
+      ..define(1, kFitMsgSpo2Data, [(253, 4, 0x86), (0, 1, 2)])
+      ..data(1, [...u32(base + 200), 96])
+      ..define(2, kFitMsgMonitoring, [(26, 2, 0x84), (27, 1, 2)])
+      ..data(2, [...u16((base + 180) & 0xffff), 70])
+      ..define(3, kFitMsgMonitoring, [(27, 1, 2)])
+      ..compressed(3, (base + 230) & 0x1f, [71]);
+    final t = base + kFitEpochOffset;
+    expect(fitMonitoringHr(parseFit(w.build())),
+        [(t, 62), (t + 180, 70), (t + 230, 71)]);
+  });
+
   test('steps: activity type falls back to the low bits of field 24', () {
     final w = FitWriter()
       ..define(0, kFitMsgMonitoring, [(253, 4, 0x86), (3, 4, 0x86), (24, 1, 0x0d)])

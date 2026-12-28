@@ -279,6 +279,7 @@ int? _timeField(Map<int, Object> fields, List<_Field> definition, int num) {
   }
   i += def.devBytes;
   int? ts = _timeField(fields, def.fields, 253);
+  int? clock = ts;
   // timestamp_16 (monitoring field 26): low 16 bits relative to the
   // monitoring record before it, else to the last full timestamp.
   final ts16 = def.global == kFitMsgMonitoring
@@ -287,6 +288,9 @@ int? _timeField(Map<int, Object> fields, List<_Field> definition, int num) {
   final ref = lastMonTs ?? lastTs;
   if (ts == null && ts16 != null && ref != null) {
     ts = ref + ((ts16 - (ref & 0xffff)) & 0xffff);
+    // It counts from an older record, so it can land before a later message:
+    // the running clock never goes back for it.
+    if (lastTs == null || ts > lastTs) clock = ts;
   }
   final unix = (ts ?? lastTs) == null ? null : (ts ?? lastTs)! + kFitEpochOffset;
   return (
@@ -294,7 +298,7 @@ int? _timeField(Map<int, Object> fields, List<_Field> definition, int num) {
         timed: unix != null && (ts != null || stamped),
         bases: {for (final f in def.fields) f.num: f.base}),
     i,
-    ts
+    clock
   );
 }
 
