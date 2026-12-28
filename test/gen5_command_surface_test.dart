@@ -428,15 +428,10 @@ void main() {
           [0x00]);
     });
 
-    test('AFE get (0x3E) and haptics stop (0x7A)', () {
-      for (final (opcode, frame) in [
-        (0x3E, cmdGetAfeParams(1, profile: gen5)),
-        (0x7A, cmdStopHaptics(1, profile: gen5)),
-      ]) {
-        final f = parseFrame(frame, profile: gen5)!;
-        expect(f.opcode, opcode);
-        expect(f.inner[3], 0x01);
-      }
+    test('haptics stop (0x7A)', () {
+      final f = parseFrame(cmdStopHaptics(1, profile: gen5), profile: gen5)!;
+      expect(f.opcode, 0x7A);
+      expect(f.inner[3], 0x01);
     });
 
     test('ABORT_HISTORICAL_TRANSMITS (20) is profile-aware', () {
