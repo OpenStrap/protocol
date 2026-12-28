@@ -353,8 +353,7 @@ const int _maxStageSec = 2 * 3600;
 /// (min 5 min, max 2 h) so a hole or a second session in the file is not filled in.
 /// Unmeasurable or invalid periods are dropped but still bound the level
 /// after them.
-// ponytail: end-of-stage is how Gadgetbridge reads real watches; no captured
-// sleep file of ours has confirmed it.
+// ponytail: end-of-stage is not confirmed yet by a captured sleep file.
 List<(int, int, String)> fitSleepStages(List<FitMessage> m,
     {int firstLevelSeconds = 60}) {
   final levels = <int, int>{}; // time -> level, -1 when there is no valid one
@@ -392,7 +391,7 @@ List<(int, int, String)> fitSleepStages(List<FitMessage> m,
     // A sleep start is not capped: the median moves as a file grows, and the
     // night's onset must not move with it.
     final start = k == 0
-        ? t - firstLevelSeconds
+        ? (starts.contains(t) ? t : t - firstLevelSeconds)
         : starts.contains(times[k - 1])
             ? times[k - 1]
             : max(times[k - 1], t - maxGap);

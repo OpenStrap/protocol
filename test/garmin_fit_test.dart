@@ -157,6 +157,11 @@ void main() {
         ]);
   });
 
+  test('nothing is placed before a sleep start that is the first record', () {
+    expect(fitSleepStages(sleep([(0, 2), (60, 3)], starts: [0])),
+        [(t0, t0 + 60, 'deep')]);
+  });
+
   test('sleep level gaps are capped, not stretched across a hole', () {
     expect(fitSleepStages(sleep([(0, 3), (60, 2), (36000, 1)])), [
       (t0 - 60, t0, 'deep'),
