@@ -170,6 +170,14 @@ void main() {
     ]);
   });
 
+  test('a long stage among short ones leaves no hole before it', () {
+    expect(
+        fitSleepStages(sleep(
+            [(600, 2), (1200, 3), (1800, 2), (2400, 4), (9000, 2)],
+            starts: [0])).last,
+        (t0 + 2400, t0 + 9000, 'light'));
+  });
+
   test('a hole in a file of two records is not one long stage', () {
     expect(fitSleepStages(sleep([(0, 1), (36000, 2)])).last,
         (t0 + 36000 - 2 * 3600, t0 + 36000, 'light'));
