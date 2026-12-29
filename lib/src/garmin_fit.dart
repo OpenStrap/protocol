@@ -349,8 +349,9 @@ const int _maxStageSec = 2 * 3600;
 /// 'wake' | 'light' | 'deep' | 'rem'. A record's timestamp is the END of its
 /// stage: each level covers the time since the record before it, or since the
 /// sleep-start event. A first record with neither gets [firstLevelSeconds].
-/// The reach back to another record is capped at 5x the median record spacing
-/// (min 5 min, max 2 h) so a hole or a second session in the file is not filled in.
+/// The reach back to another record is capped so a hole or a second session in
+/// the file is not filled in: at 2 h, or when records come closer together than
+/// the shortest stages do, at 5x their median spacing (min 5 min).
 /// Unmeasurable or invalid periods are dropped but still bound the level
 /// after them.
 // ponytail: end-of-stage is not confirmed yet by a captured sleep file.
@@ -374,9 +375,10 @@ List<(int, int, String)> fitSleepStages(List<FitMessage> m,
   final gaps = [
     for (var k = 1; k < times.length; k++) times[k] - times[k - 1],
   ]..sort();
-  final maxGap = gaps.isEmpty
-      ? 300
-      : min(_maxStageSec, max(300, 5 * gaps[(gaps.length - 1) ~/ 2]));
+  final median = gaps.isEmpty ? 0 : gaps[(gaps.length - 1) ~/ 2];
+  // From 5 min up it is one record per stage, and a long stage among short
+  // ones is not a hole.
+  final maxGap = median < 300 ? max(300, 5 * median) : _maxStageSec;
   final out = <(int, int, String)>[];
   for (var k = 0; k < times.length; k++) {
     final t = times[k];
