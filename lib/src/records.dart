@@ -89,7 +89,10 @@ class R24 {
   )
   final int skinContact;
 
-  /// Raw red-channel ADC @ inner[64] (frame[68], WHOOP 4 v24/v12).
+  /// The u16 at inner[64] (frame[68], WHOOP 4 v24/v12).
+  ///
+  /// NOT red light, despite the name: on v24 it is the slow reference of the
+  /// capacitive touch sensor's first channel. See `parseV24Contact`.
   ///
   /// WARNING — [spo2RedRaw] and [spo2IrRaw] are ONE signal, not two channels.
   /// In a real 13-day export, `spo2IrRaw - spo2RedRaw` is a fixed integer
@@ -106,7 +109,8 @@ class R24 {
   /// optical block is 64/66/68/70 in this file but 68/70/72/74 frame-absolute.
   final int spo2RedRaw;
 
-  /// Raw IR-channel ADC @ inner[66] (frame[70], WHOOP 4 v24/v12).
+  /// The u16 at inner[66] (frame[70], WHOOP 4 v24/v12). NOT infrared light:
+  /// on v24 it is the touch sensor's second reference. See `parseV24Contact`.
   /// See [spo2RedRaw] — the two are one signal, not a red/IR pair.
   final int spo2IrRaw;
 
@@ -116,7 +120,8 @@ class R24 {
   /// export, it is the noisiest value in this block: it moves 5–10 counts per
   /// second between consecutive 1 Hz samples, while the heart rate carried by
   /// those same records moves 0.72 bpm/s. Skin temperature cannot do that.
-  /// Whatever this is, it is some fast optical-block quantity.
+  /// On v24 it is the live count of the capacitive touch sensor's first
+  /// channel: see `parseV24Contact`.
   ///
   /// Two genuinely slow, temperature-shaped candidates do exist in this block
   /// — the u16 at inner[72] and inner[88], both ~0.02 counts/s — but neither
@@ -135,7 +140,11 @@ class R24 {
   )
   final int skinTempRaw;
 
-  /// Raw ambient-light ADC @ inner[70] (frame[74], WHOOP 4 v24/v12).
+  /// The u16 at inner[70] (frame[74], WHOOP 4 v24/v12).
+  ///
+  /// NOT ambient light, despite the name: it does not follow light. On v24 it
+  /// is the live count of the capacitive touch sensor's second channel. See
+  /// `parseV24Contact`.
   final int ambientRaw;
 
   /// Untouched payload [13:] as hex — kept for re-decode as the map improves.

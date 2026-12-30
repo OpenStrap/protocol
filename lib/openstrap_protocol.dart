@@ -44,6 +44,8 @@ export 'src/garmin_transfer.dart';
 // WHOOP 4 v24 record tail: step-like counter, temperature candidate, activity
 // state and the three optical control words — see v24_status.dart.
 export 'src/v24_status.dart';
+// WHOOP 4 v24: the capacitive touch sensor.
+export 'src/v24_contact.dart';
 // WHOOP 4 v25 optical samples.
 export 'src/v25_samples.dart';
 // WHOOP 4 v24: the optical slice packed across a window of records.
