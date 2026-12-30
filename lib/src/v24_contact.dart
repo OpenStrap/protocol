@@ -30,12 +30,13 @@ enum V24TouchState { notTouching, touching, undecided }
 /// The capacitive touch sensor of one v24 record. See [parseV24Contact].
 ///
 /// NOT the strap's wear decision (events 9 / 10), which is made optically. The
-/// two disagree at length: one strap reported itself worn, with heart rates,
-/// through 8,203 records that say [V24TouchState.notTouching] at 21-25 °C (the
-/// wearer confirmed it lay in a bag and on a table for part of them). The touch
-/// sensor alone is no wear test either: 833 of 46,025 records in firmware wear
-/// state 2 say not touching while the sensor in inner[72] reads 28-34 °C. No
-/// rule built on this state has been checked against labelled wear.
+/// two disagree at length: one strap reported itself worn through 8,203 records
+/// that say [V24TouchState.notTouching] at 21-25 °C, nearly all with a heart
+/// rate (the wearer confirmed it lay in a bag and on a table for part of them).
+/// The touch sensor alone is no wear test either: 833 of 46,025 records in
+/// firmware wear state 2 say not touching while the sensor in inner[72] reads
+/// 28-34 °C. No rule built on this state has been checked against labelled
+/// wear.
 class V24Contact {
   final V24TouchState state;
 
