@@ -67,6 +67,7 @@ void main() {
     final inner = Uint8List.fromList(
         [0x30, 0, 63, 0, 1, 2, 3, 4, 0, 0, body.length, 0, ...body]);
     final e = parseEvent(inner)!;
+    expect(e.body, orderedEquals(body));
     expect(e.eventId, EventId.extendedBatteryInformation);
     expect(e.decoded, isEmpty);
     expect(parseGen4BatteryGaugeEvent(e.body)!.millivolts, 4000);
