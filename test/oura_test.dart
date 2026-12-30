@@ -563,6 +563,69 @@ void main() {
       expect(decodeAohr(ev(kOuraEvtAohr, [1, 0, 3, 55, 1, 56, 1])), isNull);
       expect(decodeAohr(ev(kOuraEvtAohr, [1, 0])), isNull);
     });
+
+    test('always-on HR: refuses an implausible sample count', () {
+      expect(decodeAohr(ev(kOuraEvtAohr, [1, 0, 0])), isNull);
+      expect(
+          decodeAohr(ev(kOuraEvtAohr, [1, 0, 6, ...List.filled(12, 60)])),
+          isNull);
+      expect(decodeAohr(ev(kOuraEvtAohr, [0x10, 0, 1, 55, 1])), isNull);
+      expect(decodeAohr(ev(kOuraEvtAohr, [0x06, 0, 1, 55, 1])), isNull);
+      expect(decodeAohr(ev(kOuraEvtAohr, [0x04, 0, 1, 55, 1])), [(55, 1)]);
+    });
+
+    test('always-on HR, timed: offset plus readings still to come', () {
+      expect(
+          decodeAohrTimed(
+              ev(kOuraEvtAohr, [1, 2, 3, 55, 1, 56, 1, 57, 2])),
+          [(4 * 1920, 55, 1), (3 * 1920, 56, 1), (2 * 1920, 57, 2)]);
+      expect(decodeAohrTimed(ev(kOuraEvtAohr, [1, 0])), isNull);
+    });
+
+    test('HR/RMSSD: at most 6 pairs', () {
+      expect(decodeHrvPairs(ev(kOuraEvtHrv, List.filled(12, 50))),
+          hasLength(6));
+      expect(decodeHrvPairs(ev(kOuraEvtHrv, List.filled(14, 50))), isNull);
+    });
+
+    test('sleep temperature: u16 centi-degrees, 30 s apart, last is now', () {
+      // 3356 = 0x0d1c, 3400 = 0x0d48.
+      expect(decodeSleepTemp(ev(kOuraEvtSleepTemp, _hex('1c0d480d'))),
+          [(30000, 33.56), (0, 34.0)]);
+      expect(decodeSleepTemp(ev(kOuraEvtSleepTemp, _hex('1c0d48'))), isNull);
+      expect(
+          decodeSleepTemp(ev(kOuraEvtSleepTemp, _hex('1c0dffff'))), isNull);
+      expect(decodeSleepTemp(ev(kOuraEvtTemp, _hex('1c0d'))), isNull);
+    });
+
+    test('sleep period info: ten fixed-point bytes', () {
+      final i = decodeSleepPeriodInfo(
+          ev(kOuraEvtSleepPeriodInfo, _hex('82f02030780c05020080')))!;
+      expect(i.averageHr, 65.0);
+      expect(i.hrTrend, -1.0);
+      expect(i.mzci, 2.0);
+      expect(i.dzci, 3.0);
+      expect(i.breath, 15.0);
+      expect(i.breathV, 1.5);
+      expect(i.motionCount, 5);
+      expect(i.sleepState, 2);
+      expect(i.cv, 0.5);
+      for (final bad in [
+        '82f02030780c79020080', // motion 121
+        '82f02030780c05030080', // state 3
+        '82f02030780c050200', // short
+      ]) {
+        expect(decodeSleepPeriodInfo(ev(kOuraEvtSleepPeriodInfo, _hex(bad))),
+            isNull);
+      }
+    });
+
+    test('bedtime: two u32 ring stamps', () {
+      expect(
+          decodeBedtime(ev(kOuraEvtBedtime, _hex('a0860100' '40420f00'))),
+          (100000, 1000000));
+      expect(decodeBedtime(ev(kOuraEvtBedtime, _hex('a0860100'))), isNull);
+    });
   });
 
   group('authentication (non-cryptographic half)', () {
