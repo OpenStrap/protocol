@@ -22,7 +22,6 @@
 import 'dart:typed_data';
 
 import 'constants.dart';
-import 'control.dart';
 
 /// The touch sensor's own verdict, inner[14] bits 3 / 6 / 7.
 enum V24TouchState { notTouching, touching, undecided }
@@ -92,12 +91,13 @@ V24Contact? parseV24Contact(Uint8List inner) {
     _ => null,
   };
   if (state == null) return null;
+  final v = ByteData.sublistView(inner);
   return V24Contact(
     state: state,
-    reference1: u16(inner, 64),
-    reference2: u16(inner, 66),
-    count1: u16(inner, 68),
-    count2: u16(inner, 70),
+    reference1: v.getUint16(64, Endian.little),
+    reference2: v.getUint16(66, Endian.little),
+    count1: v.getUint16(68, Endian.little),
+    count2: v.getUint16(70, Endian.little),
     statusLow: inner[13],
     statusHigh: inner[14],
   );

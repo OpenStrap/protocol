@@ -94,7 +94,8 @@ class R24 {
   /// NOT red light, despite the name: on v24 it is the slow reference of the
   /// capacitive touch sensor's first channel. See `parseV24Contact`.
   ///
-  /// WARNING — [spo2RedRaw] and [spo2IrRaw] are ONE signal, not two channels.
+  /// WARNING — [spo2RedRaw] and [spo2IrRaw] are not a red/IR pair. They are the
+  /// references of two touch channels, and the two drift together as one signal.
   /// In a real 13-day export, `spo2IrRaw - spo2RedRaw` is a fixed integer
   /// within a capture session: constant across 178 of 300 hours, covering 61%
   /// of a million consecutive rows, while both values drift together. Any
@@ -111,7 +112,7 @@ class R24 {
 
   /// The u16 at inner[66] (frame[70], WHOOP 4 v24/v12). NOT infrared light:
   /// on v24 it is the touch sensor's second reference. See `parseV24Contact`.
-  /// See [spo2RedRaw] — the two are one signal, not a red/IR pair.
+  /// See [spo2RedRaw] — the two drift together and are not a red/IR pair.
   final int spo2IrRaw;
 
   /// The u16 at inner[68] (frame[72], WHOOP 4 v24/v12).
