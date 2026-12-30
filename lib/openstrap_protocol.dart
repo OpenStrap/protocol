@@ -50,6 +50,8 @@ export 'src/v25_samples.dart';
 export 'src/v24_packed_optical.dart';
 // WHOOP 4 event 32 (wear-detection state report).
 export 'src/gen4_wear_detect.dart';
+// WHOOP 4 event 63 (battery-gauge report).
+export 'src/gen4_battery_gauge.dart';
 
 // Source 1 — record decoders.
 export 'src/records.dart'
