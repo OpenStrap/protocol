@@ -584,4 +584,36 @@ void main() {
       expect(ouraAuthNonce(gate), isNull);
     });
   });
+
+  group('live heart rate', () {
+    // Made-up interval, laid out as the ring sends it.
+    OuraFrame live(int lo, int hi, {int feature = 0x02}) => parseOuraFrame(
+        [0x2f, 0x0f, 0x28, feature, 1, 2, 0, 0, lo, hi, 0, 0, 0, 0, 0, 0, 0])!;
+
+    test('the commands', () {
+      expect(ouraCmdGetDaytimeHrMode(), _hex('2f022002'));
+      expect(ouraCmdSetDaytimeHrMode(kOuraDaytimeHrLive), _hex('2f03220203'));
+      expect(ouraCmdSubscribeDaytimeHr(true), _hex('2f03260202'));
+      expect(ouraCmdSubscribeDaytimeHr(false), _hex('2f03260200'));
+      expect(() => ouraCmdSetDaytimeHrMode(4), throwsArgumentError);
+    });
+
+    test('the mode is read back, and only for this feature', () {
+      expect(ouraDaytimeHrMode(parseOuraFrame(_hex('2f06210201010200'))!),
+          kOuraDaytimeHrAutomatic);
+      expect(
+          ouraDaytimeHrMode(parseOuraFrame(_hex('2f06210401000000'))!), isNull);
+    });
+
+    test('a beat is read only when the ring marks it valid', () {
+      expect(ouraLiveBeatMs(live(0xe8, 0x13)), 1000);
+      for (final validity in [0, 2, 3]) {
+        expect(ouraLiveBeatMs(live(0xe8, validity << 4 | 3)), isNull);
+      }
+      expect(ouraLiveBeatMs(live(0xe8, 0x13, feature: 0x04)), isNull);
+      expect(ouraLiveBeatMs(live(0x00, 0x10)), isNull, reason: 'no interval');
+      expect(ouraLiveBeatMs(live(0x10, 0x1f)), isNull, reason: 'too long');
+      expect(ouraLiveBeatMs(parseOuraFrame(_hex('2f03280201'))!), isNull);
+    });
+  });
 }
