@@ -386,19 +386,24 @@ List<(int bpm, int rmssdMs)>? decodeHrvPairs(OuraEvent e) {
 }
 
 /// Seconds of motion inside a window of about 30 s. Only sent while the ring
-/// moves: a gap between two means it lay still, or was not recording.
+/// moves: a gap between two means it lay still, was not recording, or that
+/// events were lost on the way. It is not proof of stillness.
 const int kOuraEvtMotion = 0x47;
 
 /// How many seconds of its window a [kOuraEvtMotion] event counted motion in,
-/// or null when [e] is not one or its body is under 4 bytes.
+/// or null when [e] is not one, its body is under 4 bytes, or the count is
+/// over the 30 the window holds.
 ///
 /// Layout: three bits of orientation, five of motion seconds; three averaged
 /// axes; then, not always, two intensity bytes. Only the seconds are read.
 /// Which axis is which is not known. The count is of ANY motion of the hand,
 /// and reaches the window's length in an ordinary walk: it says for how long
 /// the ring moved, never how hard, how far or how many steps.
-int? decodeMotionSeconds(OuraEvent e) =>
-    e.tag != kOuraEvtMotion || e.body.length < 4 ? null : e.body[0] & 0x1f;
+int? decodeMotionSeconds(OuraEvent e) {
+  if (e.tag != kOuraEvtMotion || e.body.length < 4) return null;
+  final sec = e.body[0] & 0x1f;
+  return sec > 30 ? null : sec;
+}
 
 /// The SpO2 percentages of a [kOuraEvtSpo2] event, one per second in body
 /// order, or null when [e] is not one, carries no sample, or any sample is

@@ -13,10 +13,11 @@
 // correctness credential is a liability (ADDING_A_DEVICE 6.2): it proves
 // determinism, regression and physiological sanity. It does not prove
 // correctness, because there is no independent oracle for this band — nobody
-// on this project owns a ring. The decoders that are NOT here (steps, motion,
-// raw PPG) are absent because their fields or windows are not pinned. The
+// on this project owns a ring. The decoders that are NOT here (steps, raw
+// PPG, and all of a motion event but its seconds) are absent because their
+// fields or windows are not pinned. The
 // hypnogram and stream vectors below (HR/RMSSD pairs, SpO2, beat intervals,
-// always-on HR) are synthetic: they pin bit order and refusal, not real-ring
+// always-on HR, motion seconds) are synthetic: they pin bit order and refusal, not real-ring
 // correctness.
 //
 // The NULL cases at the bottom are the load-bearing half: they are what proves
@@ -560,6 +561,9 @@ void main() {
     test('motion: the seconds only, whatever the orientation', () {
       expect(decodeMotionSeconds(ev(kOuraEvtMotion, [0x7d, 1, 2, 3])), 29);
       expect(decodeMotionSeconds(ev(kOuraEvtMotion, [0xe0, 1, 2, 3, 4, 5])), 0);
+      expect(decodeMotionSeconds(ev(kOuraEvtMotion, [0x1e, 1, 2, 3])), 30);
+      expect(decodeMotionSeconds(ev(kOuraEvtMotion, [0x1f, 1, 2, 3])), isNull,
+          reason: 'more than its window holds');
       expect(decodeMotionSeconds(ev(kOuraEvtMotion, [0x7d, 1, 2])), isNull);
       expect(decodeMotionSeconds(ev(kOuraEvtSpo2, [0x7d, 1, 2, 3])), isNull);
     });
