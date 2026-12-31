@@ -18,7 +18,8 @@
 //   * PROVEN by layout plus an independent physiological sanity check: the
 //     temperature decoders. centi-degrees Celsius, and a worn ring reads
 //     33-35 C.
-//   * NOT DECODED AT ALL, on purpose: steps, motion and raw PPG. Their field
+//   * NOT DECODED AT ALL, on purpose: steps, raw PPG, and all of the motion
+//     event but its seconds ([decodeMotionSeconds]). Their field
 //     names or window lengths are not pinned, so those frames are ARCHIVED
 //     VERBATIM (owner rulings R1-R3: capture everything, decode when the
 //     layout is known). `raw_archive` is never pruned, so a decoder written
@@ -383,6 +384,21 @@ List<(int bpm, int rmssdMs)>? decodeHrvPairs(OuraEvent e) {
   if (b.isEmpty || b.length.isOdd) return null;
   return [for (var i = 0; i + 1 < b.length; i += 2) (b[i], b[i + 1])];
 }
+
+/// Seconds of motion inside a window of about 30 s. Only sent while the ring
+/// moves: a gap between two means it lay still, or was not recording.
+const int kOuraEvtMotion = 0x47;
+
+/// How many seconds of its window a [kOuraEvtMotion] event counted motion in,
+/// or null when [e] is not one or its body is under 4 bytes.
+///
+/// Layout: three bits of orientation, five of motion seconds; three averaged
+/// axes; then, not always, two intensity bytes. Only the seconds are read.
+/// Which axis is which is not known. The count is of ANY motion of the hand,
+/// and reaches the window's length in an ordinary walk: it says for how long
+/// the ring moved, never how hard, how far or how many steps.
+int? decodeMotionSeconds(OuraEvent e) =>
+    e.tag != kOuraEvtMotion || e.body.length < 4 ? null : e.body[0] & 0x1f;
 
 /// The SpO2 percentages of a [kOuraEvtSpo2] event, one per second in body
 /// order, or null when [e] is not one, carries no sample, or any sample is

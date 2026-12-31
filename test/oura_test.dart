@@ -557,6 +557,13 @@ void main() {
           isNull);
     });
 
+    test('motion: the seconds only, whatever the orientation', () {
+      expect(decodeMotionSeconds(ev(kOuraEvtMotion, [0x7d, 1, 2, 3])), 29);
+      expect(decodeMotionSeconds(ev(kOuraEvtMotion, [0xe0, 1, 2, 3, 4, 5])), 0);
+      expect(decodeMotionSeconds(ev(kOuraEvtMotion, [0x7d, 1, 2])), isNull);
+      expect(decodeMotionSeconds(ev(kOuraEvtSpo2, [0x7d, 1, 2, 3])), isNull);
+    });
+
     test('always-on HR: exactly its declared count of readings', () {
       expect(decodeAohr(ev(kOuraEvtAohr, [1, 0, 2, 55, 1, 56, 1])),
           [(55, 1), (56, 1)]);
