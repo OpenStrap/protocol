@@ -613,6 +613,10 @@ void main() {
       expect(ouraLiveBeatMs(live(0xe8, 0x13, feature: 0x04)), isNull);
       expect(ouraLiveBeatMs(live(0x00, 0x10)), isNull, reason: 'no interval');
       expect(ouraLiveBeatMs(live(0x10, 0x1f)), isNull, reason: 'too long');
+      for (final (ms, read) in [(299, false), (300, true), (2000, true), (2001, false)]) {
+        expect(ouraLiveBeatMs(live(ms & 0xff, 0x10 | ms >> 8)),
+            read ? ms : isNull);
+      }
       expect(ouraLiveBeatMs(parseOuraFrame(_hex('2f03280201'))!), isNull);
     });
   });

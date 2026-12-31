@@ -639,6 +639,10 @@ const int kOuraDaytimeHrOff = 0x00;
 /// The ring decides when to take daytime readings.
 const int kOuraDaytimeHrAutomatic = 0x01;
 
+/// Daytime readings when they are asked for. Known from open_oura; not tried
+/// on a ring.
+const int kOuraDaytimeHrRequested = 0x02;
+
 /// The ring reports every beat as it happens. It falls back by itself some
 /// 20 s after the last request, so a caller repeats [ouraCmdSetDaytimeHrMode].
 ///
