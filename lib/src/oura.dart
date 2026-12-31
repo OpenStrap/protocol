@@ -370,6 +370,9 @@ const int kOuraEvtGreenIbiQuality = 0x80;
 /// Always-on heart rate: a short burst of readings 1920 ms apart.
 const int kOuraEvtAohr = 0x86;
 
+/// Activity: a state code, then one MET value per minute.
+const int kOuraEvtActivityInfo = 0x50;
+
 /// The seconds between two [kOuraEvtHrv] windows.
 const int kOuraHrvWindowSec = 300;
 
@@ -443,6 +446,21 @@ List<(int bpm, int quality)>? decodeAohr(OuraEvent e) {
   final n = e.body[2];
   if (e.body.length != 3 + 2 * n) return null;
   return [for (var i = 0; i < n; i++) (e.body[3 + 2 * i], e.body[4 + 2 * i])];
+}
+
+/// The metabolic equivalents (MET) of a [kOuraEvtActivityInfo] event, one per
+/// minute in body order, or null when [e] is not one or carries no sample.
+///
+/// Layout: a state byte (not read), then one byte per minute on two slopes:
+/// below 0x80 it is tenths of a MET; from there 12.8 upwards in steps of 0.2.
+/// The event's stamp is the END of the last minute, so sample `i` of `n`
+/// starts `n - i` minutes before it.
+List<double>? decodeActivityMet(OuraEvent e) {
+  if (e.tag != kOuraEvtActivityInfo || e.body.length < 2) return null;
+  return [
+    for (final b in e.body.skip(1))
+      b < 0x80 ? b / 10 : (128 + (b - 128) * 2) / 10,
+  ];
 }
 
 /// One `debug_data` (`0x61`) sub-record.
