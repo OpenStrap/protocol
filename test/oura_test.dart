@@ -13,8 +13,8 @@
 // correctness credential is a liability (ADDING_A_DEVICE 6.2): it proves
 // determinism, regression and physiological sanity. It does not prove
 // correctness, because there is no independent oracle for this band — nobody
-// on this project owns a ring. The decoders that are NOT here (steps, motion,
-// raw PPG) are absent because their fields or windows are not pinned. The
+// on this project owns a ring. The decoders that are NOT here (steps, raw
+// PPG) are absent because their fields or windows are not pinned. The
 // hypnogram and stream vectors below (HR/RMSSD pairs, SpO2, beat intervals,
 // always-on HR) are synthetic: they pin bit order and refusal, not real-ring
 // correctness.
@@ -582,6 +582,41 @@ void main() {
       expect(ouraIsAuthRequired(gate), isTrue);
       expect(ouraAuthResult(gate), isNull);
       expect(ouraAuthNonce(gate), isNull);
+    });
+  });
+
+  group('movement record', () {
+    // Made-up bytes: they pin bit order and refusal, not real-ring values.
+    OuraEvent ev(int tag, int ds, String hex) =>
+        OuraEvent(tag, ds, Uint8List.fromList(_hex(hex)));
+    final first = ev(kOuraEvtMovement1, 100, '644b5a9e3c142d4669507d8c2133');
+    final second = ev(kOuraEvtMovement2, 101, '1219963246b70800406396285a56');
+
+    test('two halves make one record of three parts', () {
+      final m = decodeOuraMovement(first, second)!;
+      expect([m.spread, m.ySpread, m.zSpread], [602, 40, 90]);
+      expect([
+        for (final p in m.parts)
+          [
+            p.size, p.rhythm, p.rhythmShare, p.otherRhythm, //
+            p.otherShare, p.harmonicShare, p.highShare, p.midShare,
+          ],
+      ], [
+        [201, 150, 181, 30, 60, 20, 45, 70],
+        [211, 160, 251, 12, 33, 51, 18, 25],
+        [301, 100, 141, 55, 8, 0, 64, 99],
+      ]);
+    });
+
+    test('halves that do not belong together are refused', () {
+      const b = '1219963246b70800406396285a56';
+      expect(decodeOuraMovement(second, first), isNull);
+      expect(decodeOuraMovement(first, ev(kOuraEvtMovement2, 100, b)), isNull);
+      expect(decodeOuraMovement(first, ev(kOuraEvtMovement2, 102, b)), isNull);
+      expect(
+          decodeOuraMovement(
+              first, ev(kOuraEvtMovement2, 101, b.substring(2))),
+          isNull);
     });
   });
 }

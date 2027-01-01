@@ -223,6 +223,11 @@ const int kOuraEvtSleepPhaseInformation = 0x4b;
 const int kOuraEvtSleepPhaseDetails = 0x4e;
 const int kOuraEvtSleepPhaseData = 0x5a;
 
+/// The two halves of one movement record; see [decodeOuraMovement]. The ring
+/// only writes them while its movement features are switched on.
+const int kOuraEvtMovement1 = 0x7e;
+const int kOuraEvtMovement2 = 0x7f;
+
 /// Firmware diagnostics. Subtype-multiplexed; see [decodeDebugData].
 const int kOuraEvtDebugData = 0x61;
 
@@ -429,6 +434,67 @@ List<(int ibiMs, int quality)>? decodeGreenIbiQuality(OuraEvent e) {
     for (var i = 0; i + 1 < b.length; i += 2)
       ((b[i] << 3) | (b[i + 1] & 0x07), (b[i + 1] >> 3) & 0x03),
   ];
+}
+
+/// The movement codes of one third of an [OuraMovement], as the ring packed
+/// them. Codes, not units: their scales are not pinned.
+typedef OuraMovementPart = ({
+  int size,
+  int rhythm,
+  int rhythmShare,
+  int otherRhythm,
+  int otherShare,
+  int harmonicShare,
+  int highShare,
+  int midShare,
+});
+
+/// One movement record: three codes for the whole window, then the same eight
+/// for each third of it, oldest first. Not a step count: no field is one.
+typedef OuraMovement = ({
+  int spread,
+  int ySpread,
+  int zSpread,
+  List<OuraMovementPart> parts,
+});
+
+/// The movement record split over [first] ([kOuraEvtMovement1]) and [second]
+/// ([kOuraEvtMovement2]), or null when they are not one record: the second
+/// half is stamped one decisecond after the first, and both are 14 bytes.
+OuraMovement? decodeOuraMovement(OuraEvent first, OuraEvent second) {
+  if (first.tag != kOuraEvtMovement1 ||
+      second.tag != kOuraEvtMovement2 ||
+      second.tsDs != first.tsDs + 1 ||
+      first.body.length != 14 ||
+      second.body.length != 14) {
+    return null;
+  }
+  final a = first.body, b = second.body;
+  // The last byte holds the low bits that did not fit beside their fields.
+  final low = b[13];
+  int bit(int k) => (low >> k) & 1;
+  // Eight bytes a part. The top bit of byte 3 is the low bit of byte 0.
+  OuraMovementPart part(List<int> p, int k) => (
+        size: (p[0] << 1) | (p[3] >> 7),
+        rhythm: (p[1] << 1) | bit(k),
+        rhythmShare: (p[2] << 1) | bit(k - 1),
+        otherRhythm: p[3] & 0x7f,
+        otherShare: p[4],
+        harmonicShare: p[5],
+        highShare: p[6],
+        midShare: p[7],
+      );
+  return (
+    spread: (b[10] << 2) | (low & 0x03),
+    ySpread: b[11],
+    zSpread: b[12],
+    parts: [
+      part(a.sublist(0, 8), 7),
+      // The middle part runs over from one half into the other.
+      part([...a.sublist(8), b[0], b[1]], 5),
+      part(b.sublist(2, 10), 3),
+    ],
+  );
 }
 
 /// The quality code of a clean beat in [decodeGreenIbiQuality].
