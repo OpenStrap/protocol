@@ -344,7 +344,9 @@ class Gen5HelloInfo {
   /// trailing bytes of a real 107-byte reply are inner-packet alignment pad.
   static const int semanticBodyLen = 104;
 
-  /// Length of a revision-3 body: the revision-1 map, then a u32 at 107.
+  /// Length of a revision-3 body: the revision-1 map, then a u32 at 107. With
+  /// the 5-byte response header that is 116 bytes, a multiple of 4, so the
+  /// frame adds no padding that could be read as part of the u32.
   static const int rev3BodyLen = 111;
 
   /// Longest certificate time taken as real. Certificates are reported to
@@ -380,7 +382,9 @@ class Gen5HelloInfo {
   final int sigprocPatch; // body[100]
   final bool hrBroadcast; // body[101] — parsed, not a readiness gate
   final bool wristOn; // body[102] == 1
-  final int errorByte; // body[103] signed — logged, not a readiness gate
+  /// body[103] signed — logged, not a readiness gate. Null on a revision-3
+  /// body, where that byte is [lockFlags].
+  final int? errorByte;
 
   /// body[103] of a REVISION-3 body, null on any other revision. Bit `0x40`:
   /// the band withholds its data. Bit `0x80`: the lock state is not set up,
@@ -433,15 +437,17 @@ class Gen5HelloInfo {
   /// `48 <= value < 86`.
   bool get isWhoop5 => opticalDiscriminator >= 48 && opticalDiscriminator < 86;
 
-  /// WHOOP MG (generation `MAVERICK`) in a revision-1 HELLO: optical
-  /// discriminator in `[0, 38)`. The MG reports 0.
+  /// WHOOP MG (generation `MAVERICK`): optical discriminator in `[0, 38)`. The
+  /// MG reports 0.
   ///
-  /// Gated on [helloRevision] == 1, unlike [isWhoop5]: MG is the gate for the
+  /// Gated on revision 1 or a full revision-3 body (the same map up to byte
+  /// 102, so [lockFlags] is set), unlike [isWhoop5]: MG is the gate for the
   /// Labrador/ECG lifecycle, and a HELLO of an unknown revision must never be
   /// read through revision-1 offsets to grant that. The service UUID, the
   /// advertised name and command acceptance are NOT MG evidence — the
   /// ordinary WHOOP 5.0 shares all three and maps to `GOOSE` (optical 82).
-  bool get isMaverick => helloRevision == 1 && opticalDiscriminator < 38;
+  bool get isMaverick =>
+      (helloRevision == 1 || lockFlags != null) && opticalDiscriminator < 38;
 
   /// [tsSeconds] gated to the plausible unix range, null otherwise.
   ///
@@ -498,7 +504,7 @@ class Gen5HelloInfo {
       sigprocPatch: body[100],
       hrBroadcast: body[101] != 0,
       wristOn: body[102] == 1,
-      errorByte: body[103] >= 128 ? body[103] - 256 : body[103],
+      errorByte: rev3 ? null : body[103].toSigned(8),
       lockFlags: rev3 ? body[103] : null,
       certSecondsLeft: cert != null && cert <= maxCertSeconds ? cert : null,
       rawHex: _hex(body),
