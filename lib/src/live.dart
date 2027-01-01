@@ -124,7 +124,8 @@ double _jsRound(double v) => (v + 0.5).floorToDouble();
 /// accel-bearing frame.
 ///
 /// [ImuFrame.ts] is whole seconds, and two R10 frames can share one. To tell
-/// them apart, decode with [decodeR10Imu] and key by [R10Imu.deviceTick].
+/// full live (`0x2B`) ones apart, decode with [decodeR10Imu] and key by
+/// [R10Imu.deviceTick].
 ImuFrame? frameAccel(String hex) {
   Uint8List b;
   try {
