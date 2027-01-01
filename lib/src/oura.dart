@@ -18,7 +18,8 @@
 //   * PROVEN by layout plus an independent physiological sanity check: the
 //     temperature decoders. centi-degrees Celsius, and a worn ring reads
 //     33-35 C.
-//   * NOT DECODED AT ALL, on purpose: steps, motion and raw PPG. Their field
+//   * NOT DECODED AT ALL, on purpose: steps, raw PPG, and all of the motion
+//     event but its seconds ([decodeMotionSeconds]). Their field
 //     names or window lengths are not pinned, so those frames are ARCHIVED
 //     VERBATIM (owner rulings R1-R3: capture everything, decode when the
 //     layout is known). `raw_archive` is never pruned, so a decoder written
@@ -382,6 +383,26 @@ List<(int bpm, int rmssdMs)>? decodeHrvPairs(OuraEvent e) {
   final b = e.body;
   if (b.isEmpty || b.length.isOdd) return null;
   return [for (var i = 0; i + 1 < b.length; i += 2) (b[i], b[i + 1])];
+}
+
+/// Seconds of motion inside a window of about 30 s. Only sent while the ring
+/// moves: a gap between two means it lay still, was not recording, or that
+/// events were lost on the way. It is not proof of stillness.
+const int kOuraEvtMotion = 0x47;
+
+/// How many seconds of its window a [kOuraEvtMotion] event counted motion in,
+/// or null when [e] is not one, its body is under 4 bytes, or the count is
+/// over the 30 the window holds.
+///
+/// Layout: three bits of orientation, five of motion seconds; three averaged
+/// axes; then, not always, two intensity bytes. Only the seconds are read.
+/// Which axis is which is not known. The count is of ANY motion of the hand,
+/// and reaches the window's length in an ordinary walk: it says for how long
+/// the ring moved, never how hard, how far or how many steps.
+int? decodeMotionSeconds(OuraEvent e) {
+  if (e.tag != kOuraEvtMotion || e.body.length < 4) return null;
+  final sec = e.body[0] & 0x1f;
+  return sec > 30 ? null : sec;
 }
 
 /// The SpO2 percentages of a [kOuraEvtSpo2] event, one per second in body
