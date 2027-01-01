@@ -593,6 +593,16 @@ void main() {
     });
   });
 
+  test('the firmware version is the second of the reply\'s four', () {
+    expect(ouraCmdGetFirmware(), _hex('0803000000'));
+    expect(
+        ouraFirmwareVersion(parseOuraFrame(
+            _hex('0912' '020100' '03070c' '010001' '05000c' '000000000000'))!),
+        '3.7.12');
+    expect(ouraFirmwareVersion(parseOuraFrame(_hex('0903020100'))!), isNull);
+    expect(ouraFirmwareVersion(parseOuraFrame(_hex('2f022e00'))!), isNull);
+  });
+
   group('authentication (non-cryptographic half)', () {
     test('the challenge is 15 bytes out of a 16-byte reply body', () {
       final f = parseOuraFrame(
