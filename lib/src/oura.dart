@@ -633,6 +633,18 @@ int? ouraSetAuthKeyResult(OuraFrame f) =>
 /// set, so it refuses any pairing key. A factory reset does NOT clear this.
 const int kOuraSetAuthKeyProductionTestsMissing = 0x05;
 
+/// Ask for the ring's versions. Answered before authentication too.
+List<int> ouraCmdGetFirmware() => const <int>[0x08, 0x03, 0x00, 0x00, 0x00];
+
+/// The firmware version in a reply to [ouraCmdGetFirmware] ('3.7.2'), or null.
+///
+/// Four versions of three bytes each (API, firmware, bootloader, Bluetooth),
+/// then the ring's Bluetooth address: identifying, so not returned, and a
+/// caller must not log or store the raw reply.
+String? ouraFirmwareVersion(OuraFrame f) => f.tag != 0x09 || f.payload.length < 18
+    ? null
+    : f.payload.sublist(3, 6).join('.');
+
 /// Ask for a fresh authentication challenge.
 List<int> ouraCmdAuthNonce() => const <int>[0x2f, 0x01, 0x2b];
 
