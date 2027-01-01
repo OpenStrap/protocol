@@ -678,6 +678,11 @@ Uint8List cmdBuzzGen5Maverick(int seq, {int overallLoop = 1}) {
 // offset 0 — that is the form the strap REJECTED, reading the name's first byte
 // as the revision. Opcode 120 is a persistent NVM write, so build it with the
 // builders below, not from a remembered capture.)
+//
+// v26 is not always behind that sequence: a WHOOP 5.0 on 50.43.1.0 emitted v26
+// (and no v20, v21 or v22) while `enable_r22_packets`, v2, v3, v5, v6, v8 and
+// `disable_pip_r26_packets` all read '2' and `enable_r22_v4_packets` read '1'.
+// Who last wrote those flags on that band is not known.
 
 /// A 32-byte NUL-padded ASCII key/value field — the unit both SET_CONFIG (120)
 /// and SET_DEVICE_CONFIG_VALUE (119) are built from. [max] leaves room for the
@@ -771,6 +776,7 @@ const List<(String, String)> kGen5R22EnableFlags = [
 ///  * `enable_r22_v4_packets` reads raw `0` before any write, and raw zero
 ///    has no proven restoration value (the boolean writer emits only '1' and
 ///    '2') — so writing it is a ONE-WAY change to the user's device.
+///    (Not on every band: a WHOOP 5.0 on 50.43.1.0 read '1'.)
 ///  * `enable_r22_v8_packets` has no active consumer in firmware 50.40.1.0
 ///    (the R22 selector runs v6..v2, then variant 1), so writing it persists
 ///    a setting to no effect. Its observed pre-value is '2', so it IS

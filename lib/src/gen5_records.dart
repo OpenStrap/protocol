@@ -566,8 +566,9 @@ class Gen5V18Decoder implements Gen5RecordDecoder {
     // exceeds it, and applying it here rejected exactly the workout seconds
     // that matter. All that is left is a full-scale sanity check: the axes come
     // off a ±16 g part, so anything beyond that is a mis-framed decode, not a
-    // reading. Gen5 is HARDWARE-UNTESTED; this is UNVERIFIED either way, and
-    // absence is the loud-not-silent answer.
+    // reading. On a WHOOP 5.0 (50.43.1.0) none of 631,132 records failed this
+    // check, and 116 fell outside the gen4 window (4 above 1.8 g, 112 below
+    // 0.5 g). Absence is the loud-not-silent answer.
     const fullScaleG = 16.0;
     final dynAccel = _round(v.getFloat32(33, Endian.little), 4);
     final gx = _round(v.getFloat32(37, Endian.little), 4);
@@ -1057,7 +1058,8 @@ class Gen5PpgReconstruction {
   /// step it could not represent and wrote the nearer rail instead, destroying
   /// the operand. That sample and **everything after it** is ambiguous,
   /// because every later sample is the running sum of a value that is already
-  /// wrong. The positive rail is rarer than the negative one but real; only
+  /// wrong. Both rails are real (on one WHOOP 5.0, 2,953 of 38,869 v26 windows
+  /// held `-32768` and 2,810 held `32767`); only
   /// the exact rail values are clamps, `±32766` and below are ordinary deltas.
   final int? firstAmbiguousSampleIndex;
 
