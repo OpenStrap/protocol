@@ -639,8 +639,7 @@ const int kOuraDaytimeHrOff = 0x00;
 /// The ring decides when to take daytime readings.
 const int kOuraDaytimeHrAutomatic = 0x01;
 
-/// Daytime readings when they are asked for. Known from open_oura; not tried
-/// on a ring.
+/// Daytime readings when they are asked for. Not tried on a ring.
 const int kOuraDaytimeHrRequested = 0x02;
 
 /// The ring reports every beat as it happens. It falls back by itself some
@@ -689,6 +688,88 @@ int? ouraLiveBeatMs(OuraFrame f) {
   final ms = (p[7] & 0x0f) << 8 | p[6];
   return ms >= 300 && ms <= 2000 ? ms : null;
 }
+
+/// Features of the ring that can be asked about and switched, by their number.
+/// Only these: a number outside [kOuraSwitchableFeatures] is refused by the
+/// builders below. Daytime heart rate (0x02) is not one of them, a ring kept
+/// out of its own mode there loses part of the night.
+const int kOuraFeatureExerciseHr = 0x03;
+const int kOuraFeatureSpo2 = 0x04;
+
+/// Movement features (events 0x7e and 0x7f). Not a step count: none of their
+/// fields is one.
+const int kOuraFeatureRealSteps = 0x0b;
+
+/// The raw light sensor (event 0x81).
+const int kOuraFeatureRawPpg = 0x0d;
+
+const Set<int> kOuraSwitchableFeatures = <int>{
+  kOuraFeatureExerciseHr,
+  kOuraFeatureSpo2,
+  kOuraFeatureRealSteps,
+  kOuraFeatureRawPpg,
+};
+
+/// [OuraFeatureStatus.mode]: off, or measured when the ring sees fit.
+const int kOuraFeatureOff = 0x00;
+const int kOuraFeatureAutomatic = 0x01;
+
+/// What the ring says about one feature. [status] and [state] are the ring's
+/// bytes as they come; what their values mean is not established.
+typedef OuraFeatureStatus = ({int feature, int mode, int status, int state});
+
+/// Ask how [feature] is set: [ouraFeatureStatus].
+List<int> ouraCmdGetFeature(int feature) =>
+    <int>[0x2f, 0x02, 0x20, _switchable(feature)];
+
+/// Set [feature] to automatic or off. The ring keeps it, so the maker's app
+/// finds it that way too. Ask again afterwards: on a ring the maker's service
+/// has the feature off for, it is not known whether this takes.
+List<int> ouraCmdSetFeature(int feature, {required bool on}) => <int>[
+      0x2f, 0x03, 0x22, _switchable(feature), //
+      on ? kOuraFeatureAutomatic : kOuraFeatureOff,
+    ];
+
+int _switchable(int feature) => kOuraSwitchableFeatures.contains(feature)
+    ? feature
+    : throw ArgumentError.value(feature, 'feature', 'not one to switch');
+
+/// The reply to [ouraCmdGetFeature], or null.
+OuraFeatureStatus? ouraFeatureStatus(OuraFrame f) {
+  final p = f.payload;
+  if (f.tag != 0x2f ||
+      p.length < 5 ||
+      p[0] != 0x21 ||
+      !kOuraSwitchableFeatures.contains(p[1])) {
+    return null;
+  }
+  return (feature: p[1], mode: p[2], status: p[3], state: p[4]);
+}
+
+/// The reply to [ouraCmdSetFeature], or null. [result] 0 is accepted; others
+/// seen named are 1 not supported, 2 not available, 3 not on a finger,
+/// 5 battery low.
+({int feature, int result})? ouraFeatureSetResult(OuraFrame f) {
+  final p = f.payload;
+  return f.tag != 0x2f ||
+          p.length < 3 ||
+          p[0] != 0x23 ||
+          !kOuraSwitchableFeatures.contains(p[1])
+      ? null
+      : (feature: p[1], result: p[2]);
+}
+
+/// Ask for the ring's versions. Answered before authentication too.
+List<int> ouraCmdGetFirmware() => const <int>[0x08, 0x03, 0x00, 0x00, 0x00];
+
+/// The firmware version in a reply to [ouraCmdGetFirmware] ('3.7.2'), or null.
+///
+/// Four versions of three bytes each (API, firmware, bootloader, Bluetooth),
+/// then the ring's Bluetooth address: identifying, so not returned, and a
+/// caller must not log or store the raw reply.
+String? ouraFirmwareVersion(OuraFrame f) => f.tag != 0x09 || f.payload.length < 18
+    ? null
+    : f.payload.sublist(3, 6).join('.');
 
 /// Ask for a fresh authentication challenge.
 List<int> ouraCmdAuthNonce() => const <int>[0x2f, 0x01, 0x2b];
