@@ -642,8 +642,9 @@ const int kOuraDaytimeHrAutomatic = 0x01;
 /// Daytime readings when they are asked for. Not tried on a ring.
 const int kOuraDaytimeHrRequested = 0x02;
 
-/// The ring reports every beat as it happens. It falls back by itself some
-/// 20 s after the last request, so a caller repeats [ouraCmdSetDaytimeHrMode].
+/// The ring reports every beat as it happens, once subscribed. It falls back by
+/// itself some 20 s after the last request, so a caller repeats
+/// [ouraCmdSetDaytimeHrMode] and then [ouraCmdSubscribeDaytimeHr].
 ///
 /// Hold it only while someone is watching: a ring kept in this mode overnight
 /// records far fewer beats and SpO2 readings of its own.
