@@ -427,6 +427,34 @@ void main() {
       expect(ouraCmdSetNotifyFlags(0x1bf), _hex('1c02bf01'));
     });
 
+    test('a feature is asked about, switched and read back', () {
+      expect(ouraCmdGetFeature(kOuraFeatureSpo2), _hex('2f022004'));
+      expect(ouraCmdSetFeature(kOuraFeatureSpo2, on: true), _hex('2f03220401'));
+      expect(ouraCmdSetFeature(kOuraFeatureRealSteps, on: false),
+          _hex('2f03220b00'));
+      expect(ouraFeatureStatus(parseOuraFrame(_hex('2f06210b01010200'))!), (
+        feature: kOuraFeatureRealSteps,
+        mode: kOuraFeatureAutomatic,
+        status: 1,
+        state: 2,
+      ));
+      expect(ouraFeatureSetResult(parseOuraFrame(_hex('2f03230405'))!),
+          (feature: kOuraFeatureSpo2, result: 5));
+    });
+
+    test('only the four listed features can be switched or are read', () {
+      for (final id in [0x00, 0x02, 0x06, 0x0c, 0x104]) {
+        expect(() => ouraCmdGetFeature(id), throwsArgumentError);
+        expect(() => ouraCmdSetFeature(id, on: true), throwsArgumentError);
+      }
+      // Daytime heart rate's own replies, a short one, and another message.
+      expect(ouraFeatureStatus(parseOuraFrame(_hex('2f06210201010200'))!),
+          isNull);
+      expect(ouraFeatureStatus(parseOuraFrame(_hex('2f03210401'))!), isNull);
+      expect(ouraFeatureStatus(parseOuraFrame(_hex('2f03230400'))!), isNull);
+      expect(ouraFeatureSetResult(parseOuraFrame(_hex('2f03230200'))!), isNull);
+    });
+
     test('a forced clock set adds a flags byte with bit 0 set', () {
       expect(ouraCmdSyncTime(1782043215, tzHalfHours: -11, force: true),
           _hex('120a') + _hex('4fd2376a00000000') + _hex('f501'));
