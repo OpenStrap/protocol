@@ -124,6 +124,21 @@ void main() {
     expect(d.containsKey('key_id'), isFalse);
   });
 
+  test('a value that is not clean ASCII is not reported as empty', () {
+    // The value field starts at inner[38]. '1' is there on the wire.
+    for (final at in [38, 39]) {
+      final inner = Uint8List.fromList(innerOf(flagValueOn))..[at] = 0x90;
+      final d = parseCommandResponse(inner, profile: BandProfile.gen5)!.decoded;
+      expect(d['key_name'], 'enable_r22_v4_packets');
+      expect(d.containsKey('key_value'), isFalse, reason: 'byte $at');
+    }
+    final empty = Uint8List.fromList(innerOf(flagValueOn))..[38] = 0;
+    expect(
+        parseCommandResponse(empty, profile: BandProfile.gen5)!
+            .decoded['key_value'],
+        '');
+  });
+
   test('WHOOP 4 is left alone: these layouts were only seen on gen5', () {
     for (final frame in [flagCount, flagName1, flagValueOn]) {
       expect(reply(frame, profile: BandProfile.gen4).keys,

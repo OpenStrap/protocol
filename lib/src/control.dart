@@ -1171,7 +1171,9 @@ CmdResponse? parseCommandResponse(Uint8List inner,
     // Reply body: [rev=1][name: 32 B][value: 32 B], both NUL-padded ASCII.
     // The name is the one asked for. The value is text and can be longer
     // than one character: `max_collection_backlog` read "8.3". An empty
-    // value is kept as '' (the key answered, with nothing in it).
+    // value is kept as '' (the key answered, with nothing in it). A value
+    // that is not clean ASCII is left out: _cstrAt returns '' for it too, and
+    // it is not an empty value.
     //
     // What the band answers for a name it does not have was not captured.
     if (profile.isGen5 &&
@@ -1181,7 +1183,8 @@ CmdResponse? parseCommandResponse(Uint8List inner,
       final name = _cstrAt(payload, 3, 35);
       if (name.isNotEmpty) {
         dec['key_name'] = name;
-        dec['key_value'] = _cstrAt(payload, 35, 67);
+        final value = _cstrAt(payload, 35, 67);
+        if (value.isNotEmpty || payload[35] == 0) dec['key_value'] = value;
       }
     }
   } else if (op == Cmd.reportVersionInfo) {
