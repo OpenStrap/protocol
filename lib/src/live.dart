@@ -122,6 +122,9 @@ double _jsRound(double v) => (v + 0.5).floorToDouble();
 /// frameAccel — decode one IMU frame's accelerometer into ordered |accel|(g)
 /// samples. Handles 0x33 live IMU stream and R10. Returns null if not an
 /// accel-bearing frame.
+///
+/// [ImuFrame.ts] is whole seconds, and two R10 frames can share one. To tell
+/// them apart, decode with [decodeR10Imu] and key by [R10Imu.deviceTick].
 ImuFrame? frameAccel(String hex) {
   Uint8List b;
   try {
