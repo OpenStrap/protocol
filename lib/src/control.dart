@@ -210,6 +210,7 @@ class RealtimeHr {
   final int hrBpm;
   final double hrPrecise;
   final List<int> rrMs;
+
   /// null when the packet is too short to carry the wear byte at [18].
   final bool? wearing;
   final int tsRaw;
@@ -1130,6 +1131,58 @@ CmdResponse? parseCommandResponse(Uint8List inner,
         batteryPackTypeRaw: payload[28],
         statusRaw: payload[29],
       );
+    }
+  } else if (op == Cmd.getConfigKeyCount || op == Cmd.getFlagKeyCount) {
+    // Reply body (starts at payload[2]): [rev=1][u16 count LE]. Seen on a
+    // WHOOP 5.0 (50.43.1.0): 8 config keys, 20 flags.
+    //
+    // gen5 only, and only on SUCCESS, like the reads above: the layouts in
+    // this branch and the two below were captured on gen5 and never checked
+    // on a WHOOP 4.
+    if (profile.isGen5 &&
+        status == 1 &&
+        payload.length >= 5 &&
+        payload[2] == 1) {
+      dec['key_count'] = u16(payload, 3);
+    }
+  } else if (op == Cmd.getConfigKeyName || op == Cmd.getFlagKeyName) {
+    // Reply body: [rev=1][u8 id][u8 present][name: 32 B NUL-padded ASCII].
+    // `present` is 1 with a name. Past the last key the band still answers
+    // SUCCESS, with id 0xFF, present 0 and an empty name.
+    //
+    // The id is the key's own number, not its position in the walk: config
+    // ids ran 0..7, flag ids started at 1 and skipped 0x0C, 0x0D, 0x11 and
+    // 0x13.
+    if (profile.isGen5 &&
+        status == 1 &&
+        payload.length >= 37 &&
+        payload[2] == 1) {
+      if (payload[4] == 1) {
+        final name = _cstrAt(payload, 5, 37);
+        if (name.isNotEmpty) {
+          dec['key_id'] = payload[3];
+          dec['key_name'] = name;
+        }
+      } else if (payload[4] == 0 && payload[3] == 0xFF) {
+        dec['key_list_end'] = true;
+      }
+    }
+  } else if (op == Cmd.getConfigValue || op == Cmd.getFlagValue) {
+    // Reply body: [rev=1][name: 32 B][value: 32 B], both NUL-padded ASCII.
+    // The name is the one asked for. The value is text and can be longer
+    // than one character: `max_collection_backlog` read "8.3". An empty
+    // value is kept as '' (the key answered, with nothing in it).
+    //
+    // What the band answers for a name it does not have was not captured.
+    if (profile.isGen5 &&
+        status == 1 &&
+        payload.length >= 67 &&
+        payload[2] == 1) {
+      final name = _cstrAt(payload, 3, 35);
+      if (name.isNotEmpty) {
+        dec['key_name'] = name;
+        dec['key_value'] = _cstrAt(payload, 35, 67);
+      }
     }
   } else if (op == Cmd.reportVersionInfo) {
     dec['version_info'] = <String, dynamic>{
