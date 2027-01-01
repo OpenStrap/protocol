@@ -1,4 +1,4 @@
-// GET_HELLO revision 3: the revision-1 body plus the data-lock flag at 103 and
+// GET_HELLO revision 3: the revision-1 body plus a flags byte at 103 and
 // the certificate seconds at 107. Synthetic bodies; the offsets are documented
 // by two independent projects (OpenHoop docs/provenance.md, NOOP
 // docs/PROTOCOL_TRANSPORT.md).
@@ -27,34 +27,42 @@ Uint8List body({
 }
 
 void main() {
-  test('an unlocked band gives its certificate time left', () {
+  test('the certificate time left', () {
     final h = Gen5HelloInfo.parse(body(cert: 1234567))!;
-    expect(h.dataLocked, isFalse);
+    expect(h.rev3Flags, 0);
     expect(h.certSecondsLeft, 1234567);
     expect(h.firmwareVersion, '50.43.1.0');
     expect(h.batteryPct, 81.0);
   });
 
-  test('a locked band says so, with nothing left', () {
-    final h = Gen5HelloInfo.parse(body(flags: 0x40))!;
-    expect(h.dataLocked, isTrue);
-    expect(h.certSecondsLeft, 0);
+  test('the flags byte is handed over raw, every bit of it', () {
+    for (final flags in [0x00, 0x30, 0x40, 0x80, 0xC0, 0xFF]) {
+      expect(Gen5HelloInfo.parse(body(flags: flags))!.rev3Flags, flags);
+    }
   });
 
-  test('a lock state that is not set up is unknown, whatever bit 0x40 says',
-      () {
-    expect(Gen5HelloInfo.parse(body(flags: 0x80))!.dataLocked, isNull);
-    expect(Gen5HelloInfo.parse(body(flags: 0xC0))!.dataLocked, isNull);
-  });
-
-  test('the other status bits are not the lock', () {
-    expect(Gen5HelloInfo.parse(body(flags: 0x30))!.dataLocked, isFalse);
-  });
-
-  test('the lock flags are not reported as an error byte', () {
+  test('the flags byte is not reported as an error byte', () {
     final h = Gen5HelloInfo.parse(body(flags: 0xC0))!;
     expect(h.errorByte, isNull);
-    expect(h.lockFlags, 0xC0);
+    expect(h.rev3Flags, 0xC0);
+  });
+
+  test('a WHOOP 5.0 on 50.43.1.0 (1 January 2027)', () {
+    // The reply body as the band sent it, with the serial and the 54
+    // characters of commit/id text after it replaced by zeros. This band was
+    // handing over its history that day.
+    final h = Gen5HelloInfo.parse(hexToBytes(
+        '0316030000009f0b386bae07000035414730303030303030003030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303030300d0000000000000052000000322b01000000000c000401014000000000000000'))!;
+    expect(h.helloRevision, 3);
+    expect(h.rev3Flags, 0x40);
+    expect(h.certSecondsLeft, 0);
+    expect(h.errorByte, isNull);
+    expect(h.firmwareVersion, '50.43.1.0');
+    expect(h.batteryPct, 79.0);
+    expect(h.opticalDiscriminator, 82);
+    expect(h.isWhoop5, isTrue);
+    expect(h.isMaverick, isFalse);
+    expect(h.wristOn, isTrue);
   });
 
   test('a full revision-3 body identifies the MG, a short one does not', () {
@@ -78,18 +86,18 @@ void main() {
     expect(h.certSecondsLeft, 86400);
   });
 
-  test('a revision-1 body never yields a lock state', () {
+  test('a revision-1 body never yields the revision-3 fields', () {
     // Body 103 is the error byte there and 107+ is padding.
     final h =
         Gen5HelloInfo.parse(body(revision: 1, flags: 0x40, cert: 99))!;
-    expect(h.dataLocked, isNull);
+    expect(h.rev3Flags, isNull);
     expect(h.certSecondsLeft, isNull);
     expect(h.errorByte, 0x40);
   });
 
-  test('a short revision-3 body yields no lock state', () {
+  test('a short revision-3 body yields no revision-3 fields', () {
     final h = Gen5HelloInfo.parse(body(length: 110, flags: 0x40))!;
-    expect(h.dataLocked, isNull);
+    expect(h.rev3Flags, isNull);
     expect(h.certSecondsLeft, isNull);
   });
 

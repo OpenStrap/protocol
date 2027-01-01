@@ -383,13 +383,16 @@ class Gen5HelloInfo {
   final bool hrBroadcast; // body[101] — parsed, not a readiness gate
   final bool wristOn; // body[102] == 1
   /// body[103] signed — logged, not a readiness gate. Null on a revision-3
-  /// body, where that byte is [lockFlags].
+  /// body, where that byte is [rev3Flags].
   final int? errorByte;
 
-  /// body[103] of a REVISION-3 body, null on any other revision. Bit `0x40`:
-  /// the band withholds its data. Bit `0x80`: the lock state is not set up,
-  /// so `0x40` says nothing. Read it through [dataLocked].
-  final int? lockFlags;
+  /// body[103] of a REVISION-3 body, raw; null on any other revision.
+  ///
+  /// NOT decoded into a lock state. Other projects read bit `0x40` as "the
+  /// band withholds its data" and `0x80` as "lock state not set up". A WHOOP
+  /// 5.0 on 50.43.1.0 answered `0x40` with [certSecondsLeft] 0 while it was
+  /// handing over its history, so on that band `0x40` did not mean "no data".
+  final int? rev3Flags;
 
   /// body[107..110] u32 LE of a REVISION-3 body: seconds left on the
   /// vendor-signed certificate the band checks before it hands over data, 0
@@ -420,18 +423,10 @@ class Gen5HelloInfo {
     required this.hrBroadcast,
     required this.wristOn,
     required this.errorByte,
-    this.lockFlags,
+    this.rev3Flags,
     this.certSecondsLeft,
     this.rawHex = '',
   });
-
-  /// Whether the band withholds its data, or null when it does not say: any
-  /// revision but 3, or a lock state the band has not set up.
-  bool? get dataLocked {
-    final f = lockFlags;
-    if (f == null || (f & 0x80) != 0) return null;
-    return (f & 0x40) != 0;
-  }
 
   /// The optical discriminator selects the WHOOP 5.0 family in the interval
   /// `48 <= value < 86`.
@@ -441,13 +436,13 @@ class Gen5HelloInfo {
   /// MG reports 0.
   ///
   /// Gated on revision 1 or a full revision-3 body (the same map up to byte
-  /// 102, so [lockFlags] is set), unlike [isWhoop5]: MG is the gate for the
+  /// 102, so [rev3Flags] is set), unlike [isWhoop5]: MG is the gate for the
   /// Labrador/ECG lifecycle, and a HELLO of an unknown revision must never be
   /// read through revision-1 offsets to grant that. The service UUID, the
   /// advertised name and command acceptance are NOT MG evidence — the
   /// ordinary WHOOP 5.0 shares all three and maps to `GOOSE` (optical 82).
   bool get isMaverick =>
-      (helloRevision == 1 || lockFlags != null) && opticalDiscriminator < 38;
+      (helloRevision == 1 || rev3Flags != null) && opticalDiscriminator < 38;
 
   /// [tsSeconds] gated to the plausible unix range, null otherwise.
   ///
@@ -505,7 +500,7 @@ class Gen5HelloInfo {
       hrBroadcast: body[101] != 0,
       wristOn: body[102] == 1,
       errorByte: rev3 ? null : body[103].toSigned(8),
-      lockFlags: rev3 ? body[103] : null,
+      rev3Flags: rev3 ? body[103] : null,
       certSecondsLeft: cert != null && cert <= maxCertSeconds ? cert : null,
       rawHex: _hex(body),
     );
