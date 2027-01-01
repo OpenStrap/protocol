@@ -163,6 +163,7 @@ export 'src/commands.dart'
         cmdDisableAlarm,
         kDefaultAlarmHaptics,
         gen5ClientHello,
+        gen5HelloRev3,
         cmdBuzzGen5Maverick,
         cmdSetConfigGen5,
         cmdSetDeviceConfigValueGen5,

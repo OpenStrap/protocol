@@ -344,6 +344,13 @@ class Gen5HelloInfo {
   /// trailing bytes of a real 107-byte reply are inner-packet alignment pad.
   static const int semanticBodyLen = 104;
 
+  /// Length of a revision-3 body: the revision-1 map, then a u32 at 107.
+  static const int rev3BodyLen = 111;
+
+  /// Longest certificate time taken as real. Certificates are reported to
+  /// last about 45 days (edge#673), so more than a year is another field.
+  static const int maxCertSeconds = 366 * 86400;
+
   final int helloRevision; // body[0]
 
   /// body[1..4] u32 LE in tenths of a percent, rounded to 0.1% — the same
@@ -374,6 +381,17 @@ class Gen5HelloInfo {
   final bool hrBroadcast; // body[101] — parsed, not a readiness gate
   final bool wristOn; // body[102] == 1
   final int errorByte; // body[103] signed — logged, not a readiness gate
+
+  /// body[103] of a REVISION-3 body, null on any other revision. Bit `0x40`:
+  /// the band withholds its data. Bit `0x80`: the lock state is not set up,
+  /// so `0x40` says nothing. Read it through [dataLocked].
+  final int? lockFlags;
+
+  /// body[107..110] u32 LE of a REVISION-3 body: seconds left on the
+  /// vendor-signed certificate the band checks before it hands over data, 0
+  /// once it has run out. Null on any other revision, and when the value is
+  /// more than [maxCertSeconds].
+  final int? certSecondsLeft;
   final String rawHex;
 
   const Gen5HelloInfo({
@@ -398,8 +416,18 @@ class Gen5HelloInfo {
     required this.hrBroadcast,
     required this.wristOn,
     required this.errorByte,
+    this.lockFlags,
+    this.certSecondsLeft,
     this.rawHex = '',
   });
+
+  /// Whether the band withholds its data, or null when it does not say: any
+  /// revision but 3, or a lock state the band has not set up.
+  bool? get dataLocked {
+    final f = lockFlags;
+    if (f == null || (f & 0x80) != 0) return null;
+    return (f & 0x40) != 0;
+  }
 
   /// The optical discriminator selects the WHOOP 5.0 family in the interval
   /// `48 <= value < 86`.
@@ -447,6 +475,8 @@ class Gen5HelloInfo {
   static Gen5HelloInfo? parse(Uint8List body) {
     if (body.length < semanticBodyLen) return null;
     final batteryRaw = u32(body, 1);
+    final rev3 = body[0] == 3 && body.length >= rev3BodyLen;
+    final cert = rev3 ? u32(body, 107) : null;
     return Gen5HelloInfo(
       helloRevision: body[0],
       batteryPct: batteryRaw <= 1000 ? _round(batteryRaw / 10.0, 1) : null,
@@ -469,6 +499,8 @@ class Gen5HelloInfo {
       hrBroadcast: body[101] != 0,
       wristOn: body[102] == 1,
       errorByte: body[103] >= 128 ? body[103] - 256 : body[103],
+      lockFlags: rev3 ? body[103] : null,
+      certSecondsLeft: cert != null && cert <= maxCertSeconds ? cert : null,
       rawHex: _hex(body),
     );
   }
