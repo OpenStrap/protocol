@@ -680,4 +680,9 @@ void main() {
       expect(ouraLiveBeatMs(parseOuraFrame(_hex('2f03280201'))!), isNull);
     });
   });
+
+  test('flush and stream registration', () {
+    expect(ouraCmdFlushHistory(), [0x28, 0x01, 0x00]);
+    expect(ouraCmdRegisterStream(), [0x16, 0x01, 0x02]);
+  });
 }

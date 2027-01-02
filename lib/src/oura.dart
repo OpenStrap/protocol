@@ -866,6 +866,19 @@ List<int> ouraCmdSyncTime(int unixSeconds,
   return <int>[0x12, b.length, ...b];
 }
 
+/// Have the ring move its newest events from memory to the history that
+/// [ouraCmdGetEvents] reads, and look for a night to analyse: what it finds is
+/// written some seconds later. Sent once before a history read. Each one makes
+/// the ring write a few diagnostic events. Answered with tag 0x29.
+///
+/// The last byte is a "force the analysis" flag, always clear here.
+List<int> ouraCmdFlushHistory() => const <int>[0x28, 0x01, 0x00];
+
+/// Register for the ring's stream, sent after the login. The ring is then
+/// expected to ask for a shorter connection interval (15 ms instead of about
+/// 30) until the link ends. Not confirmed on a ring here. Answered with tag 0x17.
+List<int> ouraCmdRegisterStream() => const <int>[0x16, 0x01, 0x02];
+
 /// Request up to [maxEvents] history events at or after [startDs].
 ///
 /// [startDs] is a cursor on the ring's own decisecond clock, not a record index
