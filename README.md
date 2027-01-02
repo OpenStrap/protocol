@@ -66,10 +66,10 @@ class R24 {
   final int ppgRedIr;         // DEPRECATED — a u16@31 straddling the float32 at 32
   final List<double> accelG;  // 3x float32 gravity vector @ inner[36:48]
   final int skinContact;      // DEPRECATED — the float32@48's sign+exponent byte
-  final int spo2RedRaw;       // raw red-channel ADC @ inner[64]
-  final int spo2IrRaw;        // raw IR-channel ADC @ inner[66]
+  final int spo2RedRaw;       // touch-sensor reference 1 @ inner[64], NOT red light
+  final int spo2IrRaw;        // touch-sensor reference 2 @ inner[66], NOT infrared
   final int skinTempRaw;      // DEPRECATED — not temperature; moves ~5-10 counts/s
-  final int ambientRaw;       // raw ambient-light ADC @ inner[70]
+  final int ambientRaw;       // touch-sensor count 2 @ inner[70], NOT ambient light
   // ...
 }
 ```
@@ -93,9 +93,10 @@ still emitted (renaming them would break the app and orphan shipped DB columns):
 `skinContact` is that float's sign+exponent byte, which is why it only ever reads
 {0, 63-70, 194-198}; and `skinTempRaw` is not temperature — it moves 5-10 counts every
 second, where a real body-temperature signal moves ~0.02. Don't build anything new on
-them. `spo2RedRaw`/`spo2IrRaw` are real bytes, but they move in lockstep with a fixed
-offset within a session, so a red/IR ratio built from them tracks one channel's drift,
-not oxygenation.
+them. `spo2RedRaw`/`spo2IrRaw` and `ambientRaw` are real bytes, but not light: with
+`skinTempRaw` they are the references and live counts of the capacitive touch sensor
+(`parseV24Contact` reads them under their right names). A red/IR ratio built from them
+says nothing about oxygenation.
 
 Historical records don't all ship the same layout, and finding that out cost more time
 than it should have. `parseR24` decodes v24/v12 verbatim (v25 gets its timestamp,
