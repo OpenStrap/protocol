@@ -984,6 +984,91 @@ List<int> ouraCmdSyncTime(int unixSeconds,
   return <int>[0x12, b.length, ...b];
 }
 
+/// Ask for the hardware name ([ouraHardwareName]).
+///
+/// The same command reads the serial number at another address: it has no
+/// builder here, on purpose.
+List<int> ouraCmdGetHardware() => const <int>[0x18, 0x03, 0x18, 0x00, 0x10];
+
+/// Ask for the product code ([ouraProductCode]).
+List<int> ouraCmdGetProductCode() => const <int>[0x18, 0x03, 0x28, 0x00, 0x09];
+
+/// The tag both product replies come under.
+const int kOuraTagProduct = 0x19;
+
+/// The hardware name ('BLB_03') in a reply to [ouraCmdGetHardware], or null.
+String? ouraHardwareName(OuraFrame f) {
+  if (f.tag != kOuraTagProduct || f.payload.length < 7 || f.payload[0] != 0) {
+    return null;
+  }
+  final text = String.fromCharCodes(
+      f.payload.skip(1).takeWhile((b) => b != 0));
+  return RegExp(r'^[A-Z]{3}_\d{2}$').hasMatch(text) ? text : null;
+}
+
+/// The nine bytes in a reply to [ouraCmdGetProductCode], or null.
+Uint8List? ouraProductCode(OuraFrame f) =>
+    f.tag != kOuraTagProduct ||
+            f.payload.length != 10 ||
+            f.payload[0] != 0 ||
+            ouraHardwareName(f) != null
+        ? null
+        : Uint8List.sublistView(f.payload, 1);
+
+/// Which ring this is. [color] and [size] are null when not known.
+typedef OuraRingModel = ({String name, String? color, int? size});
+
+/// The ring behind a hardware name and a product code (design at byte 0, size
+/// at 4, colour at 8), or null when the family is not one listed here. A design
+/// or colour outside the tables is left out, never guessed. The tables are not
+/// checked against a ring of each kind.
+OuraRingModel? ouraRingModel(String hardware, List<int> code) {
+  if (code.length < 9 || hardware.length < 3) return null;
+  final (base, designs, colors) = switch (hardware.substring(0, 3)) {
+    'BLB' => (
+        'Oura Ring Gen3',
+        const {
+          1: 'Oura Ring Gen3 Heritage',
+          2: 'Oura Ring Gen3 Balance',
+          3: 'Oura Ring Gen3 Balance Diamond',
+          5: 'Gucci x Oura Ring',
+          6: 'Oura Ring Gen3 Horizon',
+        },
+        const {
+          1: 'Arctic White', 2: 'Black', 3: 'Stealth', 4: 'Rose Gold', //
+          5: 'Silver', 6: 'Brushed Titanium', 7: 'Gold', 9: 'Black',
+          12: 'Brushed Silver', 13: 'Midnight', 14: 'Petal', 15: 'Tide',
+          16: 'Cloud', 17: 'Light Gold', 18: 'Deep Rose',
+        }
+      ),
+    'KTH' || 'ORE' || 'JAD' => (
+        'Oura Ring 4',
+        const {2: 'Oura Ring 4 Ceramic'},
+        const {
+          1: 'Silver', 2: 'Gold', 3: 'Rose Gold', 4: 'Black', 5: 'Stealth', //
+          6: 'Brushed Silver', 7: 'Midnight', 8: 'Petal', 9: 'Tide',
+          10: 'Cloud',
+        }
+      ),
+    'COR' => (
+        'Oura Ring 5',
+        const <int, String>{},
+        const {
+          1: 'Silver', 2: 'Gold', 3: 'Deep Rose', 4: 'Black', 5: 'Stealth', //
+          6: 'Brushed Silver',
+        }
+      ),
+    _ => (null, const <int, String>{}, const <int, String>{}),
+  };
+  if (base == null) return null;
+  final size = code[4];
+  return (
+    name: designs[code[0]] ?? base,
+    color: colors[code[8]],
+    size: size >= 4 && size <= 15 ? size : null,
+  );
+}
+
 /// Have the ring move its newest events from memory to the history that
 /// [ouraCmdGetEvents] reads, and look for a night to analyse: what it finds is
 /// written some seconds later. Sent once before a history read. Each one makes
