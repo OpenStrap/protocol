@@ -1,7 +1,6 @@
 // GET_HELLO revision 3: the revision-1 body plus a flags byte at 103 and
-// the certificate seconds at 107. Synthetic bodies; the offsets are documented
-// by two independent projects (OpenHoop docs/provenance.md, NOOP
-// docs/PROTOCOL_TRANSPORT.md).
+// the certificate seconds at 107. Synthetic bodies, except the one reply below
+// that a WHOOP 5.0 sent.
 
 import 'dart:typed_data';
 

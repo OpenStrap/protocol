@@ -388,8 +388,8 @@ class Gen5HelloInfo {
 
   /// body[103] of a REVISION-3 body, raw; null on any other revision.
   ///
-  /// NOT decoded into a lock state. Other projects read bit `0x40` as "the
-  /// band withholds its data" and `0x80` as "lock state not set up". A WHOOP
+  /// NOT decoded into a lock state. Bit `0x40` is described as "the band
+  /// withholds its data" and `0x80` as "lock state not set up", but a WHOOP
   /// 5.0 on 50.43.1.0 answered `0x40` with [certSecondsLeft] 0 while it was
   /// handing over its history, so on that band `0x40` did not mean "no data".
   final int? rev3Flags;
