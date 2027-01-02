@@ -634,6 +634,13 @@ Uint8List cmdDisableAlarm(int seq,
 Uint8List gen5ClientHello({int seq = 1}) =>
     buildCommand(seq, Cmd.getHello, const [0x01], BandProfile.gen5);
 
+/// GET_HELLO revision 3 (payload [0x03]): the same body plus a flags byte and
+/// the certificate time left ([Gen5HelloInfo.rev3Flags],
+/// [Gen5HelloInfo.certSecondsLeft]). Firmware before 50.42 answers FAILURE,
+/// so this never replaces [gen5ClientHello].
+Uint8List gen5HelloRev3({required int seq}) =>
+    buildCommand(seq, Cmd.getHello, const [0x03], BandProfile.gen5);
+
 // ── gen5 Maverick haptics (RUN_HAPTIC_PATTERN_MAVERICK = 0x13/19) ──────────
 
 /// gen5's Maverick haptic-buzz command — a DIFFERENT opcode from gen4's
