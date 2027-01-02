@@ -556,14 +556,14 @@ class OuraSleepPeriodInfo {
   });
 }
 
-/// The record in [e], or null when [e] is not one, the body is under 10 bytes,
+/// The record in [e], or null when [e] is not one, the body is not 10 bytes,
 /// or motion count or sleep state is out of its documented range.
 ///
 /// Layout: `[hr/2][i8 trend/16][mzci/16][dzci/16][breath/8][breathV/8]
 /// [motion][state][u16 LE cv/65536]`.
 OuraSleepPeriodInfo? decodeSleepPeriodInfo(OuraEvent e) {
   final b = e.body;
-  if (e.tag != kOuraEvtSleepPeriodInfo || b.length < 10) return null;
+  if (e.tag != kOuraEvtSleepPeriodInfo || b.length != 10) return null;
   if (b[6] > 120 || b[7] > 2) return null;
   return OuraSleepPeriodInfo(
     averageHr: b[0] * 0.5,
@@ -580,9 +580,9 @@ OuraSleepPeriodInfo? decodeSleepPeriodInfo(OuraEvent e) {
 
 /// The bedtime window of a [kOuraEvtBedtime] event as two ring-clock stamps in
 /// deciseconds (the unit of [OuraEvent.tsDs]): u32 LE start, u32 LE end.
-/// Null when [e] is not one or the body is under 8 bytes.
+/// Null when [e] is not one or the body is not 8 bytes.
 (int startDs, int endDs)? decodeBedtime(OuraEvent e) {
-  if (e.tag != kOuraEvtBedtime || e.body.length < 8) return null;
+  if (e.tag != kOuraEvtBedtime || e.body.length != 8) return null;
   final d = e.body.buffer.asByteData(e.body.offsetInBytes);
   return (d.getUint32(0, Endian.little), d.getUint32(4, Endian.little));
 }

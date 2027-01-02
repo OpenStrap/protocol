@@ -627,6 +627,11 @@ void main() {
       expect(decodeHrvPairs(ev(kOuraEvtHrv, List.filled(14, 50))), isNull);
     });
 
+    test('the sleep event tags on the wire', () {
+      expect([kOuraEvtSleepPeriodInfo, kOuraEvtSleepTemp, kOuraEvtBedtime],
+          [0x6a, 0x75, 0x76]);
+    });
+
     test('sleep temperature: u16 centi-degrees, 30 s apart, last is now', () {
       // 3356 = 0x0d1c, 3400 = 0x0d48.
       expect(decodeSleepTemp(ev(kOuraEvtSleepTemp, _hex('1c0d480d'))),
@@ -653,6 +658,7 @@ void main() {
         '82f02030780c79020080', // motion 121
         '82f02030780c05030080', // state 3
         '82f02030780c050200', // short
+        '82f02030780c0502008000', // long
       ]) {
         expect(decodeSleepPeriodInfo(ev(kOuraEvtSleepPeriodInfo, _hex(bad))),
             isNull);
@@ -664,6 +670,9 @@ void main() {
           decodeBedtime(ev(kOuraEvtBedtime, _hex('a0860100' '40420f00'))),
           (100000, 1000000));
       expect(decodeBedtime(ev(kOuraEvtBedtime, _hex('a0860100'))), isNull);
+      expect(
+          decodeBedtime(ev(kOuraEvtBedtime, _hex('a0860100' '40420f00' '00'))),
+          isNull);
     });
   });
 
