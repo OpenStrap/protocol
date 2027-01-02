@@ -671,8 +671,8 @@ Uint8List cmdBuzzGen5Maverick(int seq, {int overallLoop = 1}) {
 //
 // Opcode-identical to gen4's SET_FF_VALUE, but gen5's R22 deep buffers
 // (v20 optical / v21 IMU / v26 PPG — see gen5_records.dart) are OFF by
-// default; a strap will only ever emit v18
-// unless this 16-flag sequence is sent first. Body shape: 65 bytes =
+// default; a strap will only ever emit v18 unless the flags in
+// kGen5R22EnableFlags are written first. Body shape: 65 bytes =
 // `[0x01 revision][name:32B NUL-padded ASCII][value:32B NUL-padded ASCII]`.
 // (An older note here described a 40-byte, revision-less body with the name at
 // offset 0 — that is the form the strap REJECTED, reading the name's first byte
@@ -735,7 +735,8 @@ Uint8List cmdSetDeviceConfigValueGen5(int seq, String name, String value) {
 // restoration of that state — which is exactly why raw-zero keys are skipped
 // rather than "restored".
 // These are PERSISTENT (NVM) writes: a wrong value survives reboot and
-// reconnect, and only writing '0' (or the opposite value) undoes it. Sending
+// reconnect, and only writing the other value ('1' or '2') changes it back; a
+// key that read raw 0 before the write has no proven way back. Sending
 // '2' to a flag named `enable_*` force-DISABLES that feature — which is what
 // this list used to do to 13 of its 16 entries, including the very
 // `enable_r22_*` packet flags the sequence claims to turn on, plus

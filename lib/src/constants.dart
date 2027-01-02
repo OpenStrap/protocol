@@ -196,9 +196,12 @@ class Cmd {
   // ── gen5-exclusive opcode VALUES (replace the gen4 opcode of the same
   // purpose; see BandProfile — everything else in this class is shared
   // verbatim across generations) ──────────────────────────────────────────
-  // Replaces SET_CLOCK (0x0A) on gen5.
+  // NOT the gen5 clock opcodes, despite the names: gen5 sets and reads its
+  // clock with the shared SET_CLOCK (0x0A) and GET_CLOCK (0x0B), see
+  // cmdSetClock and cmdGetClock. 146 and 147 came from third-party sources
+  // and no capture backs them. No builder in this package sends either; the
+  // constants stay because parseCommandResponse still reads a 147 reply.
   static const int setClockMaverick = 146;
-  // Replaces GET_CLOCK (0x0B) on gen5.
   static const int getClockGen5 = 147;
   // gen5's Maverick haptic-buzz command. NOT the same opcode as gen4's
   // RUN_HAPTICS_PATTERN (0x4F/79) — "79/19 haptics-name-differs-not-value"
@@ -233,7 +236,8 @@ class Cmd {
 class OpcodeSafety {
   /// Opcodes that are never safe to auto-fire. NOTE: 120
   /// (SET_FF_VALUE / SET_CONFIG) is in this list, yet [commands.dart]'s R22
-  /// enable-sequence deliberately sends opcode 120 sixteen times — that is
+  /// enable-sequence deliberately sends opcode 120 once per entry of
+  /// kGen5R22EnableFlags — that is
   /// an intentional, explicit, user-opted-in action (the R22 deep-buffer
   /// opt-in), not the kind of accidental/automatic send this gate exists to
   /// stop. A call site enforcing this list needs an explicit allowlist for
@@ -283,8 +287,9 @@ const Set<int> dangerousCmds = {
   // Persistent CONFIG writes. These land in non-volatile storage and survive a
   // reboot, so a wrong value is not undone by disconnecting — writing the
   // default back is the only way out. buildR22EnableSequence goes around this
-  // gate deliberately (it is opt-in and ships a restore-defaults companion);
-  // nothing else should reach them by accident.
+  // gate deliberately (it is opt-in). It has no correct restore yet: see
+  // buildR22RestoreDefaultsSequence, which is deprecated and not exported.
+  // Nothing else should reach them by accident.
   Cmd.setDeviceConfigValue,
   Cmd.setFfValue,
   Cmd.setGenericHrProfile,

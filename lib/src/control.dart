@@ -1588,7 +1588,7 @@ Decoded _decodeDataRecord(Uint8List inner,
       });
     }
     // Declined — a truncated record, or a version we have no decoder for
-    // (16/17/22). Stop here. Falling through would hand a gen5 historical frame
+    // (16/17). Stop here. Falling through would hand a gen5 historical frame
     // to the gen4 realtime heuristic below, which for anything under 64 bytes
     // reads inner[8] as a heart rate — that byte is part of the record's own
     // u32 timestamp, so it invents a plausible-looking bpm out of a clock.
