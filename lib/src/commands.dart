@@ -671,8 +671,9 @@ Uint8List cmdBuzzGen5Maverick(int seq, {int overallLoop = 1}) {
 //
 // Opcode-identical to gen4's SET_FF_VALUE, but gen5's R22 deep buffers
 // (v20 optical / v21 IMU / v26 PPG — see gen5_records.dart) are OFF by
-// default; a strap will only ever emit v18
-// unless this 16-flag sequence is sent first. Body shape: 65 bytes =
+// default, and this 8-flag sequence is the known way to turn them on. Without
+// it a strap normally emits only v18 (v26 has an exception, below). Body
+// shape: 65 bytes =
 // `[0x01 revision][name:32B NUL-padded ASCII][value:32B NUL-padded ASCII]`.
 // (An older note here described a 40-byte, revision-less body with the name at
 // offset 0 — that is the form the strap REJECTED, reading the name's first byte
@@ -790,10 +791,12 @@ const Set<String> kGen5R22ContestedFlagNames = {
 };
 
 /// Build the R22 enable sequence (one SET_CONFIG per [kGen5R22EnableFlags],
-/// sequential `seq` starting at [startSeq]). This is a hard prerequisite for
-/// ever receiving v20 (optical)/v21 (IMU)/v26 (PPG) deep buffers from a real
-/// gen5 strap — the flags are off by default, so a fresh connection
-/// without this sequence will only ever yield v18.
+/// sequential `seq` starting at [startSeq]). This is the known way
+/// to receive v20 (optical)/v21 (IMU)/v26 (PPG) deep buffers from a real gen5
+/// strap — the flags are off by default, so a fresh connection without this
+/// sequence normally yields only v18. v26 has also been seen from a band with
+/// most of these flags reading '2' (`enable_r22_v4_packets` read '1'), so
+/// receiving it does not prove the whole sequence was written.
 ///
 /// PERSISTENT AND PARTLY IRREVERSIBLE. These are NVM writes that survive
 /// reboots, and `enable_r22_v4_packets` cannot be restored once written (see
