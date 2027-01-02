@@ -15,6 +15,8 @@ void main() {
 
     // header timestamp (device clock)
     expect(m.ts, 31624534);
+    expect(m.tsSubsec, 26736);
+    expect(m.deviceTick, 31624534 * 32768 + 26736);
 
     // 100 samples per axis
     for (final a in [m.accelX, m.accelY, m.accelZ, m.gyroX, m.gyroY, m.gyroZ]) {

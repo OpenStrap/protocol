@@ -122,6 +122,10 @@ double _jsRound(double v) => (v + 0.5).floorToDouble();
 /// frameAccel — decode one IMU frame's accelerometer into ordered |accel|(g)
 /// samples. Handles 0x33 live IMU stream and R10. Returns null if not an
 /// accel-bearing frame.
+///
+/// [ImuFrame.ts] is whole seconds, and two R10 frames can share one. To tell
+/// full live (`0x2B`) ones apart, decode with [decodeR10Imu] and key by
+/// [R10Imu.deviceTick].
 ImuFrame? frameAccel(String hex) {
   Uint8List b;
   try {
@@ -345,17 +349,18 @@ _Motion? _r10Motion(ByteData view, int len) {
   if (std < activityFloor || n < 24) return _Motion(activity, 0);
 
   // ── What this step search can and cannot find ────────────────────────────
-  // gen4 R10 is 100 Hz: 100 accel samples per record, one record per second
-  // (verified on real captures — consecutive R10 timestamps step by exactly
-  // 1 s while each record carries 100 samples per axis). At that rate:
+  // gen4 R10 has an observed effective rate of about 104 Hz: 100 accel samples
+  // per record, one record per 0.961 s of device clock (17,867 frames of one
+  // strap; the whole seconds hide it, the sub-seconds show it). The sensor's
+  // nominal rate is not known. At the observed rate:
   //
-  //   • the detrend window below is ±9 samples = 190 ms. Subtracting a 19-tap
-  //     moving average high-passes at about 0.443·fs/N ≈ 2.3 Hz, which sits
+  //   • the detrend window below is 19 samples = 183 ms. Subtracting a 19-tap
+  //     moving average high-passes at about 0.443·fs/N ≈ 2.4 Hz, which sits
   //     inside the 1.5–3 Hz gait fundamental and attenuates it before the
   //     search ever runs;
-  //   • the autocorrelation lag window (7..40 samples = 70–400 ms) can only
-  //     resolve cadences of 150–857 steps/min. Ordinary walking is 100–130
-  //     steps/min, which lives at lags 46–60 and is therefore UNREACHABLE.
+  //   • the autocorrelation lag window (7..40 samples = 67–385 ms) can only
+  //     resolve cadences of 156–892 steps/min. Ordinary walking is 100–130
+  //     steps/min, which lives at lags 48–62 and is therefore UNREACHABLE.
   //
   // So on every real R10 record available to us this returns 0 steps. Read
   // that as "this search found no cadence it can see", NOT as a measurement
@@ -528,6 +533,10 @@ DecodedSample? decodeRecord(String hex) {
 /// (g) and gyroscope (deg/s), plus the record timestamp.
 class R10Imu {
   final int ts; // unix seconds (device clock; may be unset on a fresh band)
+
+  /// Sub-second part of the timestamp, u16 @ inner[11], in 1/32768 s.
+  final int tsSubsec;
+
   final List<double> accelX; // g
   final List<double> accelY;
   final List<double> accelZ;
@@ -537,6 +546,7 @@ class R10Imu {
 
   R10Imu({
     required this.ts,
+    this.tsSubsec = 0,
     required this.accelX,
     required this.accelY,
     required this.accelZ,
@@ -544,6 +554,12 @@ class R10Imu {
     required this.gyroY,
     required this.gyroZ,
   });
+
+  /// The whole timestamp in 1/32768 s, device clock.
+  ///
+  /// Key frames by this, not by [ts]: a frame comes about every 0.961 s, so
+  /// some seconds hold two. The R11 frame of the same moment has the same tick.
+  int get deviceTick => ts * 32768 + tsSubsec;
 }
 
 // Gyro full-scale ±2000 dps over signed int16 → 2000/32768 deg/s per LSB.
@@ -553,7 +569,7 @@ const double _accelScale = 1 / 4096;
 /// Decode the full accel + gyro IMU arrays from a live R10 record
 /// (inner packet `0x2B`, record type `0x0A`). Layout (our base, verified on a
 /// real 1920-byte R10 from a live capture):
-///   ts        u32 LE @ 7
+///   ts        u32 LE @ 7, sub-seconds u16 LE @ 11 (1/32768 s)
 ///   accel X/Y/Z  100× int16 LE @ 85 / 285 / 485, scale 1/4096 g
 ///   gyro  X/Y/Z  100× int16 LE @ 688 / 888 / 1088, scale 0.06103515625 deg/s
 /// Returns null if `hex` is not a long-enough R10 frame.
@@ -576,6 +592,7 @@ R10Imu? decodeR10Imu(String hex) {
 
   return R10Imu(
     ts: view.getUint32(7, Endian.little),
+    tsSubsec: view.getUint16(11, Endian.little),
     accelX: axis(85, _accelScale),
     accelY: axis(285, _accelScale),
     accelZ: axis(485, _accelScale),
@@ -603,13 +620,26 @@ R10Imu? decodeR10Imu(String hex) {
 /// itself withdrawn once corrected, and a corrected re-check found suggestive
 /// but inconclusive agreement with reference heart rate. Optical baseline or
 /// ambient-light channel remain plausible too. This decoder deliberately
-/// makes no signal-meaning determination. Effective sample rate is "near
-/// 50 Hz per channel", not confirmed to be exactly 50 Hz.
+/// makes no signal-meaning determination. Frames come about 31,500 ticks
+/// (0.961 s) apart on one strap: an observed effective rate of about 52 Hz per
+/// channel. The nominal rate is not known.
 class R11Raw {
   final int ts; // unix seconds (device clock)
+
+  /// Sub-second part of the timestamp, u16 @ inner[11], in 1/32768 s.
+  final int tsSubsec;
+
   final List<int> channelA; // 50 raw int32 samples, meaning unconfirmed
   final List<int> channelB; // 50 raw int32 samples, meaning unconfirmed
-  R11Raw({required this.ts, required this.channelA, required this.channelB});
+  R11Raw({
+    required this.ts,
+    this.tsSubsec = 0,
+    required this.channelA,
+    required this.channelB,
+  });
+
+  /// The whole timestamp in 1/32768 s, device clock. See [R10Imu.deviceTick].
+  int get deviceTick => ts * 32768 + tsSubsec;
 }
 
 /// Decode a live R11 record's raw two-channel int32 samples. See [R11Raw] for
@@ -634,6 +664,7 @@ R11Raw? decodeR11Raw(String hex) {
 
   return R11Raw(
     ts: view.getUint32(7, Endian.little),
+    tsSubsec: view.getUint16(11, Endian.little),
     channelA: channel(38),
     channelB: channel(238),
   );
