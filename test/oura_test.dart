@@ -658,7 +658,6 @@ void main() {
         '82f02030780c79020080', // motion 121
         '82f02030780c05030080', // state 3
         '82f02030780c050200', // short
-        '82f02030780c0502008000', // long
       ]) {
         expect(decodeSleepPeriodInfo(ev(kOuraEvtSleepPeriodInfo, _hex(bad))),
             isNull);
@@ -670,9 +669,6 @@ void main() {
           decodeBedtime(ev(kOuraEvtBedtime, _hex('a0860100' '40420f00'))),
           (100000, 1000000));
       expect(decodeBedtime(ev(kOuraEvtBedtime, _hex('a0860100'))), isNull);
-      expect(
-          decodeBedtime(ev(kOuraEvtBedtime, _hex('a0860100' '40420f00' '00'))),
-          isNull);
     });
   });
 

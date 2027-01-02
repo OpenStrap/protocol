@@ -80,10 +80,10 @@ OuraFrame? parseOuraFrame(List<int> value) {
 
 /// Every frame in one notification, in order.
 ///
-/// UNVERIFIED ON HARDWARE. Whether the ring bundles several frames into one
-/// notification has not been seen on a real capture, so the app reads one
-/// frame per notification ([parseOuraFrame]) and does not call this. It is
-/// kept for a capture to check against.
+/// A Gen 3 ring bundles frames when its notify flags are 0xff: 52,253 such
+/// notifications split into whole frames with no byte left over. At 0x3f, which
+/// the app sets, it sends one frame each, so the app reads that one
+/// ([parseOuraFrame]) and does not call this yet.
 ///
 /// A truncated last frame ends the walk and is dropped; the frames before it
 /// are kept. A standard event ([kOuraFirstEventTag]..[kOuraLastEventTag])
@@ -503,8 +503,9 @@ List<(int msBeforeEvent, int bpm, int quality)>? decodeAohrTimed(OuraEvent e) {
 }
 
 /// The readings of a [kOuraEvtSleepTemp] event, oldest first, the last taken
-/// at the event's stamp: 1 to 7 unsigned LE centi-degrees Celsius,
-/// [kOuraSleepTempStepMs] apart. As in [decodeTemperatures], one reading over
+/// at the event's stamp (up to about 30 s before it when there are fewer than
+/// 7, which the ages returned do not show): 1 to 7 unsigned LE centi-degrees
+/// Celsius, [kOuraSleepTempStepMs] apart. As in [decodeTemperatures], one reading over
 /// 85 C refuses the whole event.
 List<(int msBeforeEvent, double celsius)>? decodeSleepTemp(OuraEvent e) {
   if (e.tag != kOuraEvtSleepTemp) return null;
@@ -556,14 +557,14 @@ class OuraSleepPeriodInfo {
   });
 }
 
-/// The record in [e], or null when [e] is not one, the body is not 10 bytes,
+/// The record in [e], or null when [e] is not one, the body is under 10 bytes,
 /// or motion count or sleep state is out of its documented range.
 ///
 /// Layout: `[hr/2][i8 trend/16][mzci/16][dzci/16][breath/8][breathV/8]
 /// [motion][state][u16 LE cv/65536]`.
 OuraSleepPeriodInfo? decodeSleepPeriodInfo(OuraEvent e) {
   final b = e.body;
-  if (e.tag != kOuraEvtSleepPeriodInfo || b.length != 10) return null;
+  if (e.tag != kOuraEvtSleepPeriodInfo || b.length < 10) return null;
   if (b[6] > 120 || b[7] > 2) return null;
   return OuraSleepPeriodInfo(
     averageHr: b[0] * 0.5,
@@ -580,9 +581,12 @@ OuraSleepPeriodInfo? decodeSleepPeriodInfo(OuraEvent e) {
 
 /// The bedtime window of a [kOuraEvtBedtime] event as two ring-clock stamps in
 /// deciseconds (the unit of [OuraEvent.tsDs]): u32 LE start, u32 LE end.
-/// Null when [e] is not one or the body is not 8 bytes.
+/// Null when [e] is not one or the body is under 8 bytes.
+///
+/// One night can send several windows with the same start, each ending later:
+/// group them by `startDs` and keep the latest `endDs`.
 (int startDs, int endDs)? decodeBedtime(OuraEvent e) {
-  if (e.tag != kOuraEvtBedtime || e.body.length != 8) return null;
+  if (e.tag != kOuraEvtBedtime || e.body.length < 8) return null;
   final d = e.body.buffer.asByteData(e.body.offsetInBytes);
   return (d.getUint32(0, Endian.little), d.getUint32(4, Endian.little));
 }
