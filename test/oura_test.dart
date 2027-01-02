@@ -627,6 +627,11 @@ void main() {
       expect(decodeHrvPairs(ev(kOuraEvtHrv, List.filled(14, 50))), isNull);
     });
 
+    test('the sleep event tags on the wire', () {
+      expect([kOuraEvtSleepPeriodInfo, kOuraEvtSleepTemp, kOuraEvtBedtime],
+          [0x6a, 0x75, 0x76]);
+    });
+
     test('sleep temperature: u16 centi-degrees, 30 s apart, last is now', () {
       // 3356 = 0x0d1c, 3400 = 0x0d48.
       expect(decodeSleepTemp(ev(kOuraEvtSleepTemp, _hex('1c0d480d'))),
@@ -653,6 +658,7 @@ void main() {
         '82f02030780c79020080', // motion 121
         '82f02030780c05030080', // state 3
         '82f02030780c050200', // short
+        '82f02030780c0502008000', // long
       ]) {
         expect(decodeSleepPeriodInfo(ev(kOuraEvtSleepPeriodInfo, _hex(bad))),
             isNull);
@@ -664,6 +670,9 @@ void main() {
           decodeBedtime(ev(kOuraEvtBedtime, _hex('a0860100' '40420f00'))),
           (100000, 1000000));
       expect(decodeBedtime(ev(kOuraEvtBedtime, _hex('a0860100'))), isNull);
+      expect(
+          decodeBedtime(ev(kOuraEvtBedtime, _hex('a0860100' '40420f00' '00'))),
+          isNull);
     });
   });
 
@@ -794,5 +803,39 @@ void main() {
   test('flush and stream registration', () {
     expect(ouraCmdFlushHistory(), [0x28, 0x01, 0x00]);
     expect(ouraCmdRegisterStream(), [0x16, 0x01, 0x02]);
+  });
+
+  group('product', () {
+    OuraFrame reply(List<int> data) =>
+        OuraFrame(kOuraTagProduct, Uint8List.fromList([0, ...data]));
+    final hardware =
+        reply([...'BLB_03'.codeUnits, ...List.filled(10, 0)]);
+    List<int> code(int design, int size, int color) =>
+        [design, 0, 0, 0, size, 0, 0, 0, color];
+
+    test('the two replies are told apart, and a serial is neither', () {
+      expect(ouraHardwareName(hardware), 'BLB_03');
+      expect(ouraProductCode(hardware), isNull);
+      expect(ouraProductCode(reply(code(6, 9, 3))), code(6, 9, 3));
+      expect(ouraHardwareName(reply(code(6, 9, 3))), isNull);
+      final serial = reply('0000000000000000'.codeUnits);
+      expect(ouraHardwareName(serial), isNull);
+      expect(ouraProductCode(serial), isNull);
+      expect(
+          ouraHardwareName(OuraFrame(kOuraTagProduct,
+              Uint8List.fromList([1, ...'BLB_03'.codeUnits]))),
+          isNull);
+    });
+
+    test('name the ring, and leave out what is not in the tables', () {
+      expect(ouraRingModel('BLB_03', code(6, 9, 3)),
+          (name: 'Oura Ring Gen3 Horizon', color: 'Stealth', size: 9));
+      expect(ouraRingModel('JAD_01', code(2, 8, 9)),
+          (name: 'Oura Ring 4 Ceramic', color: 'Tide', size: 8));
+      expect(ouraRingModel('COR_08', code(1, 0, 99)),
+          (name: 'Oura Ring 5', color: null, size: null));
+      expect(ouraRingModel('XYZ_01', code(1, 9, 1)), isNull);
+      expect(ouraRingModel('BLB_03', const [6, 0]), isNull);
+    });
   });
 }
