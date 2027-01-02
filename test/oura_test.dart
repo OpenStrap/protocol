@@ -13,10 +13,11 @@
 // correctness credential is a liability (ADDING_A_DEVICE 6.2): it proves
 // determinism, regression and physiological sanity. It does not prove
 // correctness, because there is no independent oracle for this band — nobody
-// on this project owns a ring. The decoders that are NOT here (steps, motion,
-// raw PPG) are absent because their fields or windows are not pinned. The
+// on this project owns a ring. The decoders that are NOT here (steps, raw
+// PPG, and all of a motion event but its seconds) are absent because their
+// fields or windows are not pinned. The
 // hypnogram and stream vectors below (HR/RMSSD pairs, SpO2, beat intervals,
-// always-on HR) are synthetic: they pin bit order and refusal, not real-ring
+// always-on HR, motion seconds) are synthetic: they pin bit order and refusal, not real-ring
 // correctness.
 //
 // The NULL cases at the bottom are the load-bearing half: they are what proves
@@ -427,6 +428,34 @@ void main() {
       expect(ouraCmdSetNotifyFlags(0x1bf), _hex('1c02bf01'));
     });
 
+    test('a feature is asked about, switched and read back', () {
+      expect(ouraCmdGetFeature(kOuraFeatureSpo2), _hex('2f022004'));
+      expect(ouraCmdSetFeature(kOuraFeatureSpo2, on: true), _hex('2f03220401'));
+      expect(ouraCmdSetFeature(kOuraFeatureRealSteps, on: false),
+          _hex('2f03220b00'));
+      expect(ouraFeatureStatus(parseOuraFrame(_hex('2f06210b01010200'))!), (
+        feature: kOuraFeatureRealSteps,
+        mode: kOuraFeatureAutomatic,
+        status: 1,
+        state: 2,
+      ));
+      expect(ouraFeatureSetResult(parseOuraFrame(_hex('2f03230405'))!),
+          (feature: kOuraFeatureSpo2, result: 5));
+    });
+
+    test('only the four listed features can be switched or are read', () {
+      for (final id in [0x00, 0x02, 0x06, 0x0c, 0x104]) {
+        expect(() => ouraCmdGetFeature(id), throwsArgumentError);
+        expect(() => ouraCmdSetFeature(id, on: true), throwsArgumentError);
+      }
+      // Daytime heart rate's own replies, a short one, and another message.
+      expect(ouraFeatureStatus(parseOuraFrame(_hex('2f06210201010200'))!),
+          isNull);
+      expect(ouraFeatureStatus(parseOuraFrame(_hex('2f03210401'))!), isNull);
+      expect(ouraFeatureStatus(parseOuraFrame(_hex('2f03230400'))!), isNull);
+      expect(ouraFeatureSetResult(parseOuraFrame(_hex('2f03230200'))!), isNull);
+    });
+
     test('a forced clock set adds a flags byte with bit 0 set', () {
       expect(ouraCmdSyncTime(1782043215, tzHalfHours: -11, force: true),
           _hex('120a') + _hex('4fd2376a00000000') + _hex('f501'));
@@ -557,6 +586,16 @@ void main() {
           isNull);
     });
 
+    test('motion: the seconds only, whatever the orientation', () {
+      expect(decodeMotionSeconds(ev(kOuraEvtMotion, [0x7d, 1, 2, 3])), 29);
+      expect(decodeMotionSeconds(ev(kOuraEvtMotion, [0xe0, 1, 2, 3, 4, 5])), 0);
+      expect(decodeMotionSeconds(ev(kOuraEvtMotion, [0x1e, 1, 2, 3])), 30);
+      expect(decodeMotionSeconds(ev(kOuraEvtMotion, [0x1f, 1, 2, 3])), isNull,
+          reason: 'more than its window holds');
+      expect(decodeMotionSeconds(ev(kOuraEvtMotion, [0x7d, 1, 2])), isNull);
+      expect(decodeMotionSeconds(ev(kOuraEvtSpo2, [0x7d, 1, 2, 3])), isNull);
+    });
+
     test('always-on HR: exactly its declared count of readings', () {
       expect(decodeAohr(ev(kOuraEvtAohr, [1, 0, 2, 55, 1, 56, 1])),
           [(55, 1), (56, 1)]);
@@ -628,6 +667,16 @@ void main() {
     });
   });
 
+  test('the firmware version is the second of the reply\'s four', () {
+    expect(ouraCmdGetFirmware(), _hex('0803000000'));
+    expect(
+        ouraFirmwareVersion(parseOuraFrame(
+            _hex('0912' '020100' '03070c' '010001' '05000c' '000000000000'))!),
+        '3.7.12');
+    expect(ouraFirmwareVersion(parseOuraFrame(_hex('0903020100'))!), isNull);
+    expect(ouraFirmwareVersion(parseOuraFrame(_hex('2f022e00'))!), isNull);
+  });
+
   group('authentication (non-cryptographic half)', () {
     test('the challenge is 15 bytes out of a 16-byte reply body', () {
       final f = parseOuraFrame(
@@ -646,5 +695,57 @@ void main() {
       expect(ouraAuthResult(gate), isNull);
       expect(ouraAuthNonce(gate), isNull);
     });
+  });
+
+  test('activity: a state byte, then one MET a minute on two slopes', () {
+    OuraEvent ev(int tag, String body) => parseOuraEvent(parseOuraFrame(
+        [tag, 4 + body.length ~/ 2, 0, 0, 0, 0, ..._hex(body)])!)!;
+    expect(
+        decodeActivityMet(ev(kOuraEvtActivityInfo, '02090f7f8081ff')),
+        [0.9, 1.5, 12.7, 12.8, 13.0, 38.2]);
+    expect(decodeActivityMet(ev(kOuraEvtActivityInfo, '02')), isNull,
+        reason: 'a state with no minute is no reading');
+    expect(decodeActivityMet(ev(kOuraEvtTemp, '0209')), isNull);
+  });
+
+  group('live heart rate', () {
+    // Made-up interval, laid out as the ring sends it.
+    OuraFrame live(int lo, int hi, {int feature = 0x02}) => parseOuraFrame(
+        [0x2f, 0x0f, 0x28, feature, 1, 2, 0, 0, lo, hi, 0, 0, 0, 0, 0, 0, 0])!;
+
+    test('the commands', () {
+      expect(ouraCmdGetDaytimeHrMode(), _hex('2f022002'));
+      expect(ouraCmdSetDaytimeHrMode(kOuraDaytimeHrLive), _hex('2f03220203'));
+      expect(ouraCmdSubscribeDaytimeHr(true), _hex('2f03260202'));
+      expect(ouraCmdSubscribeDaytimeHr(false), _hex('2f03260200'));
+      expect(() => ouraCmdSetDaytimeHrMode(4), throwsArgumentError);
+    });
+
+    test('the mode is read back, and only for this feature', () {
+      expect(ouraDaytimeHrMode(parseOuraFrame(_hex('2f06210201010200'))!),
+          kOuraDaytimeHrAutomatic);
+      expect(
+          ouraDaytimeHrMode(parseOuraFrame(_hex('2f06210401000000'))!), isNull);
+    });
+
+    test('a beat is read only when the ring marks it valid', () {
+      expect(ouraLiveBeatMs(live(0xe8, 0x13)), 1000);
+      for (final validity in [0, 2, 3]) {
+        expect(ouraLiveBeatMs(live(0xe8, validity << 4 | 3)), isNull);
+      }
+      expect(ouraLiveBeatMs(live(0xe8, 0x13, feature: 0x04)), isNull);
+      expect(ouraLiveBeatMs(live(0x00, 0x10)), isNull, reason: 'no interval');
+      expect(ouraLiveBeatMs(live(0x10, 0x1f)), isNull, reason: 'too long');
+      for (final (ms, read) in [(299, false), (300, true), (2000, true), (2001, false)]) {
+        expect(ouraLiveBeatMs(live(ms & 0xff, 0x10 | ms >> 8)),
+            read ? ms : isNull);
+      }
+      expect(ouraLiveBeatMs(parseOuraFrame(_hex('2f03280201'))!), isNull);
+    });
+  });
+
+  test('flush and stream registration', () {
+    expect(ouraCmdFlushHistory(), [0x28, 0x01, 0x00]);
+    expect(ouraCmdRegisterStream(), [0x16, 0x01, 0x02]);
   });
 }
