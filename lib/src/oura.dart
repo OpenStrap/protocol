@@ -80,10 +80,10 @@ OuraFrame? parseOuraFrame(List<int> value) {
 
 /// Every frame in one notification, in order.
 ///
-/// UNVERIFIED ON HARDWARE. Whether the ring bundles several frames into one
-/// notification has not been seen on a real capture, so the app reads one
-/// frame per notification ([parseOuraFrame]) and does not call this. It is
-/// kept for a capture to check against.
+/// A Gen 3 ring bundles frames when its notify flags are 0xff: 52,253 such
+/// notifications split into whole frames with no byte left over. At 0x3f, which
+/// the app sets, it sends one frame each, so the app reads that one
+/// ([parseOuraFrame]) and does not call this yet.
 ///
 /// A truncated last frame ends the walk and is dropped; the frames before it
 /// are kept. A standard event ([kOuraFirstEventTag]..[kOuraLastEventTag])
@@ -190,9 +190,10 @@ OuraExtendedEvent? parseOuraExtendedEvent(OuraFrame f) {
 }
 
 // ── event tags this file has something to say about ────────────────────────
-/// The ring started (boot). Body byte 4 carries reset-reason flags; bit 1 set
-/// means the decisecond counter restarted, so any origin measured before it
-/// belongs to the previous boot. See [ouraRingStartResetsClock].
+/// The ring started (boot). Body bytes 0..3 are the reset-reason bitmap; bit 1
+/// of byte 4 is a factory-reset-state flag. On a reset the ring's clock
+/// restarts, so any origin measured before it belongs to the previous boot.
+/// See [ouraRingStartResetsClock].
 const int kOuraEvtRingStart = 0x41;
 
 /// Wall-clock the ring recorded when the host last set its RTC. It pairs a Unix
@@ -230,8 +231,8 @@ const int kOuraEvtDebugData = 0x61;
 /// The frame that terminates one history batch.
 const int kOuraTagBatchSummary = 0x11;
 
-/// True when [e] is a ring start whose reset flags say the decisecond counter
-/// restarted (body byte 4, bit 1).
+/// True when [e] is a ring start after which the decisecond counter cannot be
+/// trusted to continue (body byte 4, bit 1).
 bool ouraRingStartResetsClock(OuraEvent e) =>
     e.tag == kOuraEvtRingStart && e.body.length >= 5 && (e.body[4] & 0x02) != 0;
 
@@ -371,6 +372,21 @@ const int kOuraEvtGreenIbiQuality = 0x80;
 /// Always-on heart rate: a short burst of readings 1920 ms apart.
 const int kOuraEvtAohr = 0x86;
 
+/// Skin temperatures during sleep, one every [kOuraSleepTempStepMs].
+const int kOuraEvtSleepTemp = 0x75;
+
+/// The ring's per-window sleep summary: HR, breathing rate, motion.
+const int kOuraEvtSleepPeriodInfo = 0x6a;
+
+/// The bedtime window the ring detected.
+const int kOuraEvtBedtime = 0x76;
+
+/// Milliseconds between two [kOuraEvtAohr] readings.
+const int kOuraAohrStepMs = 1920;
+
+/// Milliseconds between two [kOuraEvtSleepTemp] readings.
+const int kOuraSleepTempStepMs = 30000;
+
 /// Activity: a state code, then one MET value per minute.
 const int kOuraEvtActivityInfo = 0x50;
 
@@ -379,12 +395,12 @@ const int kOuraHrvWindowSec = 300;
 
 /// The `(bpm, rmssd ms)` pairs of a [kOuraEvtHrv] event, one per
 /// [kOuraHrvWindowSec] window in body order, or null when [e] is not one or
-/// its body is not whole pairs. A zero is "no reading" in either field and
+/// its body is not 1 to 6 whole pairs. A zero is "no reading" in either field and
 /// is left for the caller to drop.
 List<(int bpm, int rmssdMs)>? decodeHrvPairs(OuraEvent e) {
   if (e.tag != kOuraEvtHrv) return null;
   final b = e.body;
-  if (b.isEmpty || b.length.isOdd) return null;
+  if (b.isEmpty || b.length > 12 || b.length.isOdd) return null;
   return [for (var i = 0; i + 1 < b.length; i += 2) (b[i], b[i + 1])];
 }
 
@@ -458,15 +474,121 @@ List<(int ibiMs, int quality)>? decodeGreenIbiQuality(OuraEvent e) {
 /// The quality code of a clean beat in [decodeGreenIbiQuality].
 const int kOuraIbiQualityGood = 1;
 
-/// The `(bpm, quality)` readings of a [kOuraEvtAohr] event, 1920 ms apart in
-/// body order, or null when [e] is not one or the body is not exactly its
-/// declared count of readings: `[flag][offset][count u8][bpm, quality]...`.
-/// What the quality code means is not pinned; a zero bpm is "no reading".
+/// The `(bpm, quality)` readings of a [kOuraEvtAohr] event,
+/// [kOuraAohrStepMs] apart in body order, or null when [e] is not one or is
+/// malformed. Layout `[flag][offset][count][bpm,
+/// quality]...`: 1 to 5 readings, exactly as many as declared; flag bit 4
+/// clear and bits 1..2 not both set. What the quality code means is not
+/// pinned; a zero bpm is "no reading".
 List<(int bpm, int quality)>? decodeAohr(OuraEvent e) {
   if (e.tag != kOuraEvtAohr || e.body.length < 3) return null;
+  final flag = e.body[0];
+  if ((flag & 0x10) != 0 || (flag & 0x06) == 0x06) return null;
   final n = e.body[2];
-  if (e.body.length != 3 + 2 * n) return null;
+  if (n < 1 || n > 5 || e.body.length != 3 + 2 * n) return null;
   return [for (var i = 0; i < n; i++) (e.body[3 + 2 * i], e.body[4 + 2 * i])];
+}
+
+/// [decodeAohr] with each reading's age: reading `k` was taken
+/// `msBeforeEvent` before the event's own stamp, which is
+/// `(offset + count - 1 - k) * 1920` with `offset` the body's second byte.
+List<(int msBeforeEvent, int bpm, int quality)>? decodeAohrTimed(OuraEvent e) {
+  final r = decodeAohr(e);
+  if (r == null) return null;
+  final last = e.body[1] + r.length - 1;
+  return [
+    for (var k = 0; k < r.length; k++)
+      ((last - k) * kOuraAohrStepMs, r[k].$1, r[k].$2),
+  ];
+}
+
+/// The readings of a [kOuraEvtSleepTemp] event, oldest first, the last taken
+/// at the event's stamp (up to about 30 s before it when there are fewer than
+/// 7, which the ages returned do not show): 1 to 7 unsigned LE centi-degrees
+/// Celsius, [kOuraSleepTempStepMs] apart. As in [decodeTemperatures], one reading over
+/// 85 C refuses the whole event.
+List<(int msBeforeEvent, double celsius)>? decodeSleepTemp(OuraEvent e) {
+  if (e.tag != kOuraEvtSleepTemp) return null;
+  final b = e.body;
+  if (b.length < 2 || b.length > 14 || b.length.isOdd) return null;
+  final n = b.length ~/ 2;
+  final out = <(int, double)>[];
+  for (var k = 0; k < n; k++) {
+    final c = (b[2 * k] | (b[2 * k + 1] << 8)) / 100.0;
+    if (c > 85) return null;
+    out.add(((n - 1 - k) * kOuraSleepTempStepMs, c));
+  }
+  return out;
+}
+
+/// One [kOuraEvtSleepPeriodInfo] record. What [hrTrend], [mzci], [dzci],
+/// [breathV], [sleepState] and [cv] measure beyond their names is not
+/// documented.
+class OuraSleepPeriodInfo {
+  /// Beats per minute.
+  final double averageHr;
+  final double hrTrend;
+  final double mzci;
+  final double dzci;
+
+  /// Breaths per minute.
+  final double breath;
+  final double breathV;
+
+  /// 0..120.
+  final int motionCount;
+
+  /// 0..2.
+  final int sleepState;
+
+  /// 0 up to (not including) 1.
+  final double cv;
+
+  const OuraSleepPeriodInfo({
+    required this.averageHr,
+    required this.hrTrend,
+    required this.mzci,
+    required this.dzci,
+    required this.breath,
+    required this.breathV,
+    required this.motionCount,
+    required this.sleepState,
+    required this.cv,
+  });
+}
+
+/// The record in [e], or null when [e] is not one, the body is under 10 bytes,
+/// or motion count or sleep state is out of its documented range.
+///
+/// Layout: `[hr/2][i8 trend/16][mzci/16][dzci/16][breath/8][breathV/8]
+/// [motion][state][u16 LE cv/65536]`.
+OuraSleepPeriodInfo? decodeSleepPeriodInfo(OuraEvent e) {
+  final b = e.body;
+  if (e.tag != kOuraEvtSleepPeriodInfo || b.length < 10) return null;
+  if (b[6] > 120 || b[7] > 2) return null;
+  return OuraSleepPeriodInfo(
+    averageHr: b[0] * 0.5,
+    hrTrend: (b[1] < 128 ? b[1] : b[1] - 256) / 16,
+    mzci: b[2] / 16,
+    dzci: b[3] / 16,
+    breath: b[4] / 8,
+    breathV: b[5] / 8,
+    motionCount: b[6],
+    sleepState: b[7],
+    cv: (b[8] | (b[9] << 8)) / 65536,
+  );
+}
+
+/// The bedtime window of a [kOuraEvtBedtime] event as two ring-clock stamps in
+/// deciseconds (the unit of [OuraEvent.tsDs]): u32 LE start, u32 LE end.
+/// Null when [e] is not one or the body is under 8 bytes.
+///
+/// One night can send several windows with the same start, each ending later:
+/// group them by `startDs` and keep the latest `endDs`.
+(int startDs, int endDs)? decodeBedtime(OuraEvent e) {
+  if (e.tag != kOuraEvtBedtime || e.body.length < 8) return null;
+  final d = e.body.buffer.asByteData(e.body.offsetInBytes);
+  return (d.getUint32(0, Endian.little), d.getUint32(4, Endian.little));
 }
 
 /// The metabolic equivalents (MET) of a [kOuraEvtActivityInfo] event, one per
