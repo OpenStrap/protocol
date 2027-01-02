@@ -654,6 +654,63 @@ int? ouraSetAuthKeyResult(OuraFrame f) =>
 /// set, so it refuses any pairing key. A factory reset does NOT clear this.
 const int kOuraSetAuthKeyProductionTestsMissing = 0x05;
 
+/// Daytime heart rate off: the ring takes no daytime readings at all.
+const int kOuraDaytimeHrOff = 0x00;
+
+/// The ring decides when to take daytime readings.
+const int kOuraDaytimeHrAutomatic = 0x01;
+
+/// Daytime readings when they are asked for. Not tried on a ring.
+const int kOuraDaytimeHrRequested = 0x02;
+
+/// The ring reports every beat as it happens, once subscribed. It falls back by
+/// itself some 20 s after the last request, so a caller repeats
+/// [ouraCmdSetDaytimeHrMode] and then [ouraCmdSubscribeDaytimeHr].
+///
+/// Hold it only while someone is watching: a ring kept in this mode overnight
+/// records far fewer beats and SpO2 readings of its own.
+const int kOuraDaytimeHrLive = 0x03;
+
+/// Ask which mode daytime heart rate is in: [ouraDaytimeHrMode].
+List<int> ouraCmdGetDaytimeHrMode() => const <int>[0x2f, 0x02, 0x20, 0x02];
+
+/// Set the daytime heart rate mode. Read it first and write that value back
+/// afterwards: [kOuraDaytimeHrOff] is not what a ring normally sits in.
+List<int> ouraCmdSetDaytimeHrMode(int mode) {
+  if (mode < 0 || mode > kOuraDaytimeHrLive) {
+    throw ArgumentError('no such daytime heart rate mode');
+  }
+  return <int>[0x2f, 0x03, 0x22, 0x02, mode];
+}
+
+/// Have the ring send its latest daytime heart rate as it changes, or stop.
+List<int> ouraCmdSubscribeDaytimeHr(bool on) =>
+    <int>[0x2f, 0x03, 0x26, 0x02, on ? 0x02 : 0x00];
+
+/// The mode in a reply to [ouraCmdGetDaytimeHrMode], or null.
+int? ouraDaytimeHrMode(OuraFrame f) => f.tag != 0x2f ||
+        f.payload.length < 3 ||
+        f.payload[0] != 0x21 ||
+        f.payload[1] != 0x02
+    ? null
+    : f.payload[2];
+
+/// The beat interval in a live heart rate message, in milliseconds, or null.
+///
+/// Payload: `28 02 [status] [state] [u16 time since] [u16 interval]`, the
+/// interval being 12 bits with the validity in the top four. Only validity 1
+/// is a beat the ring vouches for: on a Gen 3 ring none of 45 steps between
+/// such intervals passed 200 ms, and 17 of 26 between validity 2 ones did.
+int? ouraLiveBeatMs(OuraFrame f) {
+  final p = f.payload;
+  if (f.tag != 0x2f || p.length < 8 || p[0] != 0x28 || p[1] != 0x02) {
+    return null;
+  }
+  if (p[7] >> 4 != 1) return null;
+  final ms = (p[7] & 0x0f) << 8 | p[6];
+  return ms >= 300 && ms <= 2000 ? ms : null;
+}
+
 /// Features of the ring that can be asked about and switched, by their number.
 /// Only these: a number outside [kOuraSwitchableFeatures] is refused by the
 /// builders below. Daytime heart rate (0x02) is not one of them, a ring kept
