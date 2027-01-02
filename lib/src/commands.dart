@@ -634,6 +634,13 @@ Uint8List cmdDisableAlarm(int seq,
 Uint8List gen5ClientHello({int seq = 1}) =>
     buildCommand(seq, Cmd.getHello, const [0x01], BandProfile.gen5);
 
+/// GET_HELLO revision 3 (payload [0x03]): the same body plus a flags byte and
+/// the certificate time left ([Gen5HelloInfo.rev3Flags],
+/// [Gen5HelloInfo.certSecondsLeft]). Firmware before 50.42 answers FAILURE,
+/// so this never replaces [gen5ClientHello].
+Uint8List gen5HelloRev3({required int seq}) =>
+    buildCommand(seq, Cmd.getHello, const [0x03], BandProfile.gen5);
+
 // ── gen5 Maverick haptics (RUN_HAPTIC_PATTERN_MAVERICK = 0x13/19) ──────────
 
 /// gen5's Maverick haptic-buzz command — a DIFFERENT opcode from gen4's
@@ -671,9 +678,9 @@ Uint8List cmdBuzzGen5Maverick(int seq, {int overallLoop = 1}) {
 //
 // Opcode-identical to gen4's SET_FF_VALUE, but gen5's R22 deep buffers
 // (v20 optical / v21 IMU / v26 PPG — see gen5_records.dart) are OFF by
-// default, and this 8-flag sequence is the known way to turn them on. Without
-// it a strap normally emits only v18 (v26 has an exception, below). Body
-// shape: 65 bytes =
+// default, and writing the flags in kGen5R22EnableFlags is the known way to turn
+// them on. Without them a strap normally emits only v18 (v26 has an exception,
+// below). Body shape: 65 bytes =
 // `[0x01 revision][name:32B NUL-padded ASCII][value:32B NUL-padded ASCII]`.
 // (An older note here described a 40-byte, revision-less body with the name at
 // offset 0 — that is the form the strap REJECTED, reading the name's first byte
@@ -741,7 +748,8 @@ Uint8List cmdSetDeviceConfigValueGen5(int seq, String name, String value) {
 // restoration of that state — which is exactly why raw-zero keys are skipped
 // rather than "restored".
 // These are PERSISTENT (NVM) writes: a wrong value survives reboot and
-// reconnect, and only writing '0' (or the opposite value) undoes it. Sending
+// reconnect, and only writing the other value ('1' or '2') changes it back; a
+// key that read raw 0 before the write has no proven way back. Sending
 // '2' to a flag named `enable_*` force-DISABLES that feature — which is what
 // this list used to do to 13 of its 16 entries, including the very
 // `enable_r22_*` packet flags the sequence claims to turn on, plus

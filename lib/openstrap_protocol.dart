@@ -44,12 +44,16 @@ export 'src/garmin_transfer.dart';
 // WHOOP 4 v24 record tail: step-like counter, temperature candidate, activity
 // state and the three optical control words — see v24_status.dart.
 export 'src/v24_status.dart';
+// WHOOP 4 v24: the capacitive touch sensor.
+export 'src/v24_contact.dart';
 // WHOOP 4 v25 optical samples.
 export 'src/v25_samples.dart';
 // WHOOP 4 v24: the optical slice packed across a window of records.
 export 'src/v24_packed_optical.dart';
 // WHOOP 4 event 32 (wear-detection state report).
 export 'src/gen4_wear_detect.dart';
+// WHOOP 4 event 63 (battery-gauge report).
+export 'src/gen4_battery_gauge.dart';
 
 // Source 1 — record decoders.
 export 'src/records.dart'
@@ -163,6 +167,7 @@ export 'src/commands.dart'
         cmdDisableAlarm,
         kDefaultAlarmHaptics,
         gen5ClientHello,
+        gen5HelloRev3,
         cmdBuzzGen5Maverick,
         cmdSetConfigGen5,
         cmdSetDeviceConfigValueGen5,

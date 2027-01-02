@@ -19,6 +19,10 @@ void main() {
     b[9] = (ts >> 16) & 0xff;
     b[10] = (ts >> 24) & 0xff;
 
+    // sub-seconds u16 LE @ 11
+    b[11] = 0x34;
+    b[12] = 0x72;
+
     void putI32(int off, int v) {
       b[off] = v & 0xff;
       b[off + 1] = (v >> 8) & 0xff;
@@ -41,6 +45,8 @@ void main() {
     final r = decodeR11Raw(hex);
     expect(r, isNotNull);
     expect(r!.ts, ts);
+    expect(r.tsSubsec, 0x7234);
+    expect(r.deviceTick, ts * 32768 + 0x7234);
     expect(r.channelA.length, 50);
     expect(r.channelB.length, 50);
     expect(r.channelA, [for (int i = 0; i < 50; i++) 150000 + i]);
@@ -49,6 +55,13 @@ void main() {
     // The last channel-B sample ends at inner[438]: one byte short is refused.
     final short = hex.substring(0, 437 * 2);
     expect(decodeR11Raw(short), isNull);
+  });
+
+  test('two frames of one second keep different ticks', () {
+    R11Raw at(int sub) =>
+        R11Raw(ts: 100, tsSubsec: sub, channelA: [], channelB: []);
+    expect(at(31500).deviceTick - at(0).deviceTick, 31500);
+    expect(R11Raw(ts: 100, channelA: [], channelB: []).tsSubsec, 0);
   });
 
   test('decodeR11Raw rejects non-R11 and short input', () {
