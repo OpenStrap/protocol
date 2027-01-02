@@ -17,7 +17,7 @@
 // PPG, and all of a motion event but its seconds) are absent because their
 // fields or windows are not pinned. The
 // hypnogram and stream vectors below (HR/RMSSD pairs, SpO2, beat intervals,
-// always-on HR, motion seconds) are synthetic: they pin bit order and refusal, not real-ring
+// always-on HR, motion seconds, movement record) are synthetic: they pin bit order and refusal, not real-ring
 // correctness.
 //
 // The NULL cases at the bottom are the load-bearing half: they are what proves
@@ -699,6 +699,84 @@ void main() {
       expect(ouraIsAuthRequired(gate), isTrue);
       expect(ouraAuthResult(gate), isNull);
       expect(ouraAuthNonce(gate), isNull);
+    });
+  });
+
+  group('movement record', () {
+    // Made-up bytes: they pin bit order and refusal, not real-ring values.
+    OuraEvent ev(int tag, int ds, String hex) =>
+        OuraEvent(tag, ds, Uint8List.fromList(_hex(hex)));
+    final first = ev(kOuraEvtMovement1, 100, '644b5a9e3c142d4669507d8c2133');
+    final second = ev(kOuraEvtMovement2, 101, '1219963246b70800406396285a56');
+
+    test('two halves make one record of three parts', () {
+      final m = decodeOuraMovement(first, second)!;
+      expect([m.spread, m.ySpread, m.zSpread], [602, 40, 90]);
+      expect([
+        for (final p in m.parts)
+          [
+            p.size, p.rhythm, p.rhythmShare, p.otherRhythm, //
+            p.otherShare, p.harmonicShare, p.highShare, p.midShare,
+          ],
+      ], [
+        [201, 150, 181, 30, 60, 20, 45, 70],
+        [211, 160, 251, 12, 33, 51, 18, 25],
+        [301, 100, 141, 55, 8, 0, 64, 99],
+      ]);
+    });
+
+    test('every spare bit lands in its own field', () {
+      // All zero but one bit: the fields that are not zero, by name.
+      Map<String, int> only(int half, int byte, int value) {
+        final a = Uint8List(14), b = Uint8List(14);
+        (half == 1 ? a : b)[byte] = value;
+        final m = decodeOuraMovement(OuraEvent(kOuraEvtMovement1, 100, a),
+            OuraEvent(kOuraEvtMovement2, 101, b))!;
+        return {
+          for (final (k, v) in [
+            ('spread', m.spread),
+            for (final (i, p) in m.parts.indexed) ...[
+              ('size$i', p.size),
+              ('rhythm$i', p.rhythm),
+              ('share$i', p.rhythmShare),
+              ('other$i', p.otherRhythm),
+            ],
+          ])
+            if (v != 0) k: v,
+        };
+      }
+
+      expect([for (var k = 7; k >= 0; k--) only(2, 13, 1 << k)], [
+        {'rhythm0': 1}, {'share0': 1}, {'rhythm1': 1}, {'share1': 1}, //
+        {'rhythm2': 1}, {'share2': 1}, {'spread': 2}, {'spread': 1},
+      ]);
+      // The top bit of a part's fourth byte is the low bit of its size.
+      expect([only(1, 3, 0x80), only(1, 11, 0x80), only(2, 5, 0x80)],
+          [{'size0': 1}, {'size1': 1}, {'size2': 1}]);
+      expect(only(1, 0, 1), {'size0': 2}, reason: 'no carry, no low bit');
+    });
+
+    test('the ring clock may wrap between the halves', () {
+      final late = OuraEvent(kOuraEvtMovement1, 0xffffffff, first.body);
+      final wrapped = OuraEvent(kOuraEvtMovement2, 0, second.body);
+      expect(decodeOuraMovement(late, wrapped)!.spread, 602);
+    });
+
+    test('halves that do not belong together are refused', () {
+      const b = '1219963246b70800406396285a56';
+      expect(decodeOuraMovement(second, first), isNull);
+      // Only the tag is wrong, one half at a time.
+      expect(decodeOuraMovement(first, ev(kOuraEvtMovement1, 101, b)), isNull);
+      expect(
+          decodeOuraMovement(
+              ev(kOuraEvtMovement2, 100, '644b5a9e3c142d4669507d8c2133'), second),
+          isNull);
+      expect(decodeOuraMovement(first, ev(kOuraEvtMovement2, 100, b)), isNull);
+      expect(decodeOuraMovement(first, ev(kOuraEvtMovement2, 102, b)), isNull);
+      expect(
+          decodeOuraMovement(
+              first, ev(kOuraEvtMovement2, 101, b.substring(2))),
+          isNull);
     });
   });
 
