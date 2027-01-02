@@ -725,6 +725,37 @@ void main() {
       ]);
     });
 
+    test('every spare bit lands in its own field', () {
+      // All zero but one bit: the fields that are not zero, by name.
+      Map<String, int> only(int half, int byte, int value) {
+        final a = Uint8List(14), b = Uint8List(14);
+        (half == 1 ? a : b)[byte] = value;
+        final m = decodeOuraMovement(OuraEvent(kOuraEvtMovement1, 100, a),
+            OuraEvent(kOuraEvtMovement2, 101, b))!;
+        return {
+          for (final (k, v) in [
+            ('spread', m.spread),
+            for (final (i, p) in m.parts.indexed) ...[
+              ('size$i', p.size),
+              ('rhythm$i', p.rhythm),
+              ('share$i', p.rhythmShare),
+              ('other$i', p.otherRhythm),
+            ],
+          ])
+            if (v != 0) k: v,
+        };
+      }
+
+      expect([for (var k = 7; k >= 0; k--) only(2, 13, 1 << k)], [
+        {'rhythm0': 1}, {'share0': 1}, {'rhythm1': 1}, {'share1': 1}, //
+        {'rhythm2': 1}, {'share2': 1}, {'spread': 2}, {'spread': 1},
+      ]);
+      // The top bit of a part's fourth byte is the low bit of its size.
+      expect([only(1, 3, 0x80), only(1, 11, 0x80), only(2, 5, 0x80)],
+          [{'size0': 1}, {'size1': 1}, {'size2': 1}]);
+      expect(only(1, 0, 1), {'size0': 2}, reason: 'no carry, no low bit');
+    });
+
     test('the ring clock may wrap between the halves', () {
       final late = OuraEvent(kOuraEvtMovement1, 0xffffffff, first.body);
       final wrapped = OuraEvent(kOuraEvtMovement2, 0, second.body);
