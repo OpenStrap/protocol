@@ -681,6 +681,11 @@ void main() {
     });
   });
 
+  test('flush and stream registration', () {
+    expect(ouraCmdFlushHistory(), [0x28, 0x01, 0x00]);
+    expect(ouraCmdRegisterStream(), [0x16, 0x01, 0x02]);
+  });
+
   group('product', () {
     OuraFrame reply(List<int> data) =>
         OuraFrame(kOuraTagProduct, Uint8List.fromList([0, ...data]));
