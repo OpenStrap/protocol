@@ -678,13 +678,19 @@ Uint8List cmdBuzzGen5Maverick(int seq, {int overallLoop = 1}) {
 //
 // Opcode-identical to gen4's SET_FF_VALUE, but gen5's R22 deep buffers
 // (v20 optical / v21 IMU / v26 PPG — see gen5_records.dart) are OFF by
-// default; a strap will only ever emit v18 unless the flags in
-// kGen5R22EnableFlags are written first. Body shape: 65 bytes =
+// default, and writing the flags in kGen5R22EnableFlags is the known way to turn
+// them on. Without them a strap normally emits only v18 (v26 has an exception,
+// below). Body shape: 65 bytes =
 // `[0x01 revision][name:32B NUL-padded ASCII][value:32B NUL-padded ASCII]`.
 // (An older note here described a 40-byte, revision-less body with the name at
 // offset 0 — that is the form the strap REJECTED, reading the name's first byte
 // as the revision. Opcode 120 is a persistent NVM write, so build it with the
 // builders below, not from a remembered capture.)
+//
+// v26 is not always behind that sequence: a WHOOP 5.0 on 50.43.1.0 emitted v26
+// (and no v20, v21 or v22) while `enable_r22_packets`, v2, v3, v5, v6, v8 and
+// `disable_pip_r26_packets` all read '2' and `enable_r22_v4_packets` read '1'.
+// Who last wrote those flags on that band is not known.
 
 /// A 32-byte NUL-padded ASCII key/value field — the unit both SET_CONFIG (120)
 /// and SET_DEVICE_CONFIG_VALUE (119) are built from. [max] leaves room for the
@@ -779,6 +785,7 @@ const List<(String, String)> kGen5R22EnableFlags = [
 ///  * `enable_r22_v4_packets` reads raw `0` before any write, and raw zero
 ///    has no proven restoration value (the boolean writer emits only '1' and
 ///    '2') — so writing it is a ONE-WAY change to the user's device.
+///    (Not on every band: a WHOOP 5.0 on 50.43.1.0 read '1'.)
 ///  * `enable_r22_v8_packets` has no active consumer in firmware 50.40.1.0
 ///    (the R22 selector runs v6..v2, then variant 1), so writing it persists
 ///    a setting to no effect. Its observed pre-value is '2', so it IS
@@ -792,10 +799,12 @@ const Set<String> kGen5R22ContestedFlagNames = {
 };
 
 /// Build the R22 enable sequence (one SET_CONFIG per [kGen5R22EnableFlags],
-/// sequential `seq` starting at [startSeq]). This is a hard prerequisite for
-/// ever receiving v20 (optical)/v21 (IMU)/v26 (PPG) deep buffers from a real
-/// gen5 strap — the flags are off by default, so a fresh connection
-/// without this sequence will only ever yield v18.
+/// sequential `seq` starting at [startSeq]). This is the known way
+/// to receive v20 (optical)/v21 (IMU)/v26 (PPG) deep buffers from a real gen5
+/// strap — the flags are off by default, so a fresh connection without this
+/// sequence normally yields only v18. v26 has also been seen from a band with
+/// most of these flags reading '2' (`enable_r22_v4_packets` read '1'), so
+/// receiving it does not prove the whole sequence was written.
 ///
 /// PERSISTENT AND PARTLY IRREVERSIBLE. These are NVM writes that survive
 /// reboots, and `enable_r22_v4_packets` cannot be restored once written (see

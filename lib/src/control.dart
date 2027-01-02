@@ -749,7 +749,8 @@ EventInfo? parseEvent(
       //
       // `condition_backlog` is that page count as a percent of a 131,072-page
       // flash: u16@4 == floor(u32@0 * 1000 / 131072) on every gen4 report
-      // checked. It is a fill level, not a record count.
+      // checked, and on 1,082 of 1,082 from a WHOOP 5.0 (50.43.1.0). It is a
+      // fill level, not a record count.
       //
       // Every field is length-gated on its own so a short frame yields the
       // prefix it really carried rather than nothing (or garbage).
@@ -860,8 +861,9 @@ CmdResponse? parseCommandResponse(Uint8List inner,
   // the RTC from several places at once and gates history offload on the answer.
   //
   // NOTE: that the strap echoes back the seq the PHONE sent is the layout this
-  // package has always assumed; it is not confirmed against a hardware capture
-  // here. Treat a mismatch as "not the reply I awaited", never as an error,
+  // package has always assumed. A WHOOP 5.0 (50.43.1.0) did so on every one
+  // of 79 replies to 76 commands; it is not checked on a WHOOP 4. Treat a
+  // mismatch as "not the reply I awaited", never as an error,
   // and always keep a path that works when the correlation never matches.
   //
   // cmd_status is the strap's verdict: 0 failed, 1 ok, 2 deferred (a real reply
