@@ -361,6 +361,15 @@ class EventId {
   static const int chargingOff = 8;
   static const int wristOn = 9;
   static const int wristOff = 10;
+
+  /// The BLE link to a host came up / went down, and the strap reset its BLE
+  /// stack. No body. Named on gen5 only (see control.dart's
+  /// `_kGen5ScopedEventIds`): on a WHOOP 5.0 (50.43.1.0) 11 and 12 came in
+  /// equal numbers, the host's first read followed 11 within seconds, and 43
+  /// sat within a second of a 12.
+  static const int bleConnectionUp = 11;
+  static const int bleConnectionDown = 12;
+  static const int bleSystemReset = 43;
   static const int rtcLost = 13;
   static const int doubleTap = 14;
   static const int boot = 15;
@@ -450,6 +459,12 @@ class EventId {
         return 'WRIST_ON';
       case wristOff:
         return 'WRIST_OFF';
+      case bleConnectionUp:
+        return 'BLE_CONNECTION_UP';
+      case bleConnectionDown:
+        return 'BLE_CONNECTION_DOWN';
+      case bleSystemReset:
+        return 'BLE_SYSTEM_RESET';
       case rtcLost:
         return 'RTC_LOST';
       case doubleTap:

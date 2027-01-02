@@ -671,6 +671,9 @@ Uint8List _envelopeBody(Uint8List inner) {
 /// mislabeled. (Event 29 used to be here; it is decoded on both generations
 /// now, see the strapConditionReport case.)
 const Set<int> _kGen5ScopedEventIds = {
+  EventId.bleConnectionUp,
+  EventId.bleConnectionDown,
+  EventId.bleSystemReset,
   EventId.hapticsTerminated,
   EventId.batteryPackInfo,
   EventId.genericFirmwareEvent,
