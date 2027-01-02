@@ -393,7 +393,9 @@ void main() {
           cmdResponse(Cmd.getAlarmTime, body, status: 1),
           profile: BandProfile.gen5)!;
       expect(r.decoded['alarm_epoch'], 1786000000);
-      expect(r.decoded['alarm_active'], isTrue);
+      // On gen5 the byte after the revision is the alarm id, not a flag.
+      expect(r.decoded['alarm_id'], 1);
+      expect(r.decoded.containsKey('alarm_active'), isFalse);
     });
 
     test('gen4 is left ungated on outer status, unlike gen5', () {
