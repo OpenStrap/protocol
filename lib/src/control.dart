@@ -917,6 +917,15 @@ CmdResponse? parseCommandResponse(Uint8List inner,
     // — which confirms the epoch offset used here, and adds the active flag.
     // The response carries no alarm ID; the requested ID selects it.
     //
+    // gen5 differs in body[1]. On a WHOOP 5.0 (firmware 50.43.1.0) it is the
+    // alarm id that was asked for: ids 1..6 read back 01..06 with no alarm
+    // set, and id 1 read 01 with an alarm armed, before it and after
+    // DISABLE_ALARM. An empty id reads zeros after that byte; an armed one
+    // reads what SET_ALARM_TIME wrote: [epoch][subsec][12 B haptics]. So gen5
+    // reports `alarm_id` and no `alarm_active`: no byte of the reply was seen
+    // to work as a flag, and an epoch of 0 is the empty id. Not captured: the
+    // reply after the alarm has fired.
+    //
     // Status-gated on gen5 ONLY, same convention as getClock/getDataRange/
     // getBatteryPackInfo above: this opcode is sent to both profiles (see
     // commands.dart), gen5's status byte is confirmed so a failure/deferred
@@ -929,9 +938,13 @@ CmdResponse? parseCommandResponse(Uint8List inner,
       dec['alarm_epoch'] = u32(payload, 3);
     } else if (statusOk && form == 0x04 && payload.length >= 8) {
       dec['alarm_epoch'] = u32(payload, 4);
-      // "exactly 1 means active" — anything else is not an armed alarm, and is
-      // reported as inactive rather than guessed at.
-      dec['alarm_active'] = payload[3] == 1;
+      if (profile.isGen5) {
+        dec['alarm_id'] = payload[3];
+      } else {
+        // "exactly 1 means active" — anything else is not an armed alarm, and
+        // is reported as inactive rather than guessed at.
+        dec['alarm_active'] = payload[3] == 1;
+      }
     }
   } else if (op == Cmd.setAlarmTime || op == Cmd.runAlarm) {
     // Both replies carry a haptics/alarm STATUS at response-body offset 1 —
@@ -1628,17 +1641,27 @@ Decoded _decodeDataRecord(Uint8List inner,
 /// body is `[rev][u32 epoch LE]...`, bounded by the frame's declared body
 /// length. Null when the hex is not an event 56, the declared body is too
 /// short, or the epoch is not plausible.
-int? alarmSetEventEpoch(String hex) {
+///
+/// With [profile] gen5 the body is read as a WHOOP 5.0 (firmware 50.43.1.0)
+/// sent it: `[rev=3][alarm id][u32 epoch LE][u16 subsec][12 B haptics]...`,
+/// the alarm as SET_ALARM_TIME wrote it, so the epoch sits one byte later.
+/// Any other gen5 revision is an unknown layout and gives null.
+int? alarmSetEventEpoch(String hex, {BandProfile profile = BandProfile.gen4}) {
   final Uint8List inner;
   try {
     inner = hexToBytes(hex);
   } catch (_) {
     return null;
   }
-  final e = parseEvent(inner);
+  final e = parseEvent(inner, profile: profile);
   if (e == null || e.eventId != EventId.strapDrivenAlarmSet) return null;
-  if (e.body.length < 5) return null;
-  final epoch = u32(e.body, 1);
+  var at = 1;
+  if (profile.isGen5) {
+    if (e.body.isEmpty || e.body[0] != 3) return null;
+    at = 2;
+  }
+  if (e.body.length < at + 4) return null;
+  final epoch = u32(e.body, at);
   return epoch >= _minPlausibleUnix ? epoch : null;
 }
 
