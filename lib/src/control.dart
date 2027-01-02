@@ -210,6 +210,7 @@ class RealtimeHr {
   final int hrBpm;
   final double hrPrecise;
   final List<int> rrMs;
+
   /// null when the packet is too short to carry the wear byte at [18].
   final bool? wearing;
   final int tsRaw;
@@ -344,6 +345,15 @@ class Gen5HelloInfo {
   /// trailing bytes of a real 107-byte reply are inner-packet alignment pad.
   static const int semanticBodyLen = 104;
 
+  /// Length of a revision-3 body: the revision-1 map, then a u32 at 107. With
+  /// the 5-byte response header that is 116 bytes, a multiple of 4, so the
+  /// frame adds no padding that could be read as part of the u32.
+  static const int rev3BodyLen = 111;
+
+  /// Longest certificate time taken as real. Certificates are reported to
+  /// last about 45 days (edge#673), so more than a year is another field.
+  static const int maxCertSeconds = 366 * 86400;
+
   final int helloRevision; // body[0]
 
   /// body[1..4] u32 LE in tenths of a percent, rounded to 0.1% — the same
@@ -373,7 +383,23 @@ class Gen5HelloInfo {
   final int sigprocPatch; // body[100]
   final bool hrBroadcast; // body[101] — parsed, not a readiness gate
   final bool wristOn; // body[102] == 1
-  final int errorByte; // body[103] signed — logged, not a readiness gate
+  /// body[103] signed — logged, not a readiness gate. Null on a revision-3
+  /// body, where that byte is [rev3Flags].
+  final int? errorByte;
+
+  /// body[103] of a REVISION-3 body, raw; null on any other revision.
+  ///
+  /// NOT decoded into a lock state. Bit `0x40` is described as "the band
+  /// withholds its data" and `0x80` as "lock state not set up", but a WHOOP
+  /// 5.0 on 50.43.1.0 answered `0x40` with [certSecondsLeft] 0 while it was
+  /// handing over its history, so on that band `0x40` did not mean "no data".
+  final int? rev3Flags;
+
+  /// body[107..110] u32 LE of a REVISION-3 body: seconds left on the
+  /// vendor-signed certificate the band checks before it hands over data, 0
+  /// once it has run out. Null on any other revision, and when the value is
+  /// more than [maxCertSeconds].
+  final int? certSecondsLeft;
   final String rawHex;
 
   const Gen5HelloInfo({
@@ -398,6 +424,8 @@ class Gen5HelloInfo {
     required this.hrBroadcast,
     required this.wristOn,
     required this.errorByte,
+    this.rev3Flags,
+    this.certSecondsLeft,
     this.rawHex = '',
   });
 
@@ -405,15 +433,17 @@ class Gen5HelloInfo {
   /// `48 <= value < 86`.
   bool get isWhoop5 => opticalDiscriminator >= 48 && opticalDiscriminator < 86;
 
-  /// WHOOP MG (generation `MAVERICK`) in a revision-1 HELLO: optical
-  /// discriminator in `[0, 38)`. The MG reports 0.
+  /// WHOOP MG (generation `MAVERICK`): optical discriminator in `[0, 38)`. The
+  /// MG reports 0.
   ///
-  /// Gated on [helloRevision] == 1, unlike [isWhoop5]: MG is the gate for the
+  /// Gated on revision 1 or a full revision-3 body (the same map up to byte
+  /// 102, so [rev3Flags] is set), unlike [isWhoop5]: MG is the gate for the
   /// Labrador/ECG lifecycle, and a HELLO of an unknown revision must never be
   /// read through revision-1 offsets to grant that. The service UUID, the
   /// advertised name and command acceptance are NOT MG evidence — the
   /// ordinary WHOOP 5.0 shares all three and maps to `GOOSE` (optical 82).
-  bool get isMaverick => helloRevision == 1 && opticalDiscriminator < 38;
+  bool get isMaverick =>
+      (helloRevision == 1 || rev3Flags != null) && opticalDiscriminator < 38;
 
   /// [tsSeconds] gated to the plausible unix range, null otherwise.
   ///
@@ -447,6 +477,8 @@ class Gen5HelloInfo {
   static Gen5HelloInfo? parse(Uint8List body) {
     if (body.length < semanticBodyLen) return null;
     final batteryRaw = u32(body, 1);
+    final rev3 = body[0] == 3 && body.length >= rev3BodyLen;
+    final cert = rev3 ? u32(body, 107) : null;
     return Gen5HelloInfo(
       helloRevision: body[0],
       batteryPct: batteryRaw <= 1000 ? _round(batteryRaw / 10.0, 1) : null,
@@ -468,7 +500,9 @@ class Gen5HelloInfo {
       sigprocPatch: body[100],
       hrBroadcast: body[101] != 0,
       wristOn: body[102] == 1,
-      errorByte: body[103] >= 128 ? body[103] - 256 : body[103],
+      errorByte: rev3 ? null : body[103].toSigned(8),
+      rev3Flags: rev3 ? body[103] : null,
+      certSecondsLeft: cert != null && cert <= maxCertSeconds ? cert : null,
       rawHex: _hex(body),
     );
   }
@@ -637,6 +671,9 @@ Uint8List _envelopeBody(Uint8List inner) {
 /// mislabeled. (Event 29 used to be here; it is decoded on both generations
 /// now, see the strapConditionReport case.)
 const Set<int> _kGen5ScopedEventIds = {
+  EventId.bleConnectionUp,
+  EventId.bleConnectionDown,
+  EventId.bleSystemReset,
   EventId.hapticsTerminated,
   EventId.batteryPackInfo,
   EventId.genericFirmwareEvent,
@@ -712,7 +749,8 @@ EventInfo? parseEvent(
       //
       // `condition_backlog` is that page count as a percent of a 131,072-page
       // flash: u16@4 == floor(u32@0 * 1000 / 131072) on every gen4 report
-      // checked. It is a fill level, not a record count.
+      // checked, and on 1,082 of 1,082 from a WHOOP 5.0 (50.43.1.0). It is a
+      // fill level, not a record count.
       //
       // Every field is length-gated on its own so a short frame yields the
       // prefix it really carried rather than nothing (or garbage).
@@ -823,8 +861,9 @@ CmdResponse? parseCommandResponse(Uint8List inner,
   // the RTC from several places at once and gates history offload on the answer.
   //
   // NOTE: that the strap echoes back the seq the PHONE sent is the layout this
-  // package has always assumed; it is not confirmed against a hardware capture
-  // here. Treat a mismatch as "not the reply I awaited", never as an error,
+  // package has always assumed. A WHOOP 5.0 (50.43.1.0) did so on every one
+  // of 79 replies to 76 commands; it is not checked on a WHOOP 4. Treat a
+  // mismatch as "not the reply I awaited", never as an error,
   // and always keep a path that works when the correlation never matches.
   //
   // cmd_status is the strap's verdict: 0 failed, 1 ok, 2 deferred (a real reply
@@ -1130,6 +1169,61 @@ CmdResponse? parseCommandResponse(Uint8List inner,
         batteryPackTypeRaw: payload[28],
         statusRaw: payload[29],
       );
+    }
+  } else if (op == Cmd.getConfigKeyCount || op == Cmd.getFlagKeyCount) {
+    // Reply body (starts at payload[2]): [rev=1][u16 count LE]. Seen on a
+    // WHOOP 5.0 (50.43.1.0): 8 config keys, 20 flags.
+    //
+    // gen5 only, and only on SUCCESS, like the reads above: the layouts in
+    // this branch and the two below were captured on gen5 and never checked
+    // on a WHOOP 4.
+    if (profile.isGen5 &&
+        status == 1 &&
+        payload.length >= 5 &&
+        payload[2] == 1) {
+      dec['key_count'] = u16(payload, 3);
+    }
+  } else if (op == Cmd.getConfigKeyName || op == Cmd.getFlagKeyName) {
+    // Reply body: [rev=1][u8 id][u8 present][name: 32 B NUL-padded ASCII].
+    // `present` is 1 with a name. Past the last key the band still answers
+    // SUCCESS, with id 0xFF, present 0 and an empty name.
+    //
+    // The id is the key's own number, not its position in the walk: config
+    // ids ran 0..7, flag ids started at 1 and skipped 0x0C, 0x0D, 0x11 and
+    // 0x13.
+    if (profile.isGen5 &&
+        status == 1 &&
+        payload.length >= 37 &&
+        payload[2] == 1) {
+      if (payload[4] == 1) {
+        final name = _cstrAt(payload, 5, 37);
+        if (name.isNotEmpty) {
+          dec['key_id'] = payload[3];
+          dec['key_name'] = name;
+        }
+      } else if (payload[4] == 0 && payload[3] == 0xFF) {
+        dec['key_list_end'] = true;
+      }
+    }
+  } else if (op == Cmd.getConfigValue || op == Cmd.getFlagValue) {
+    // Reply body: [rev=1][name: 32 B][value: 32 B], both NUL-padded ASCII.
+    // The name is the one asked for. The value is text and can be longer
+    // than one character: `max_collection_backlog` read "8.3". An empty
+    // value is kept as '' (the key answered, with nothing in it). A value
+    // that is not clean ASCII is left out: _cstrAt returns '' for it too, and
+    // it is not an empty value.
+    //
+    // What the band answers for a name it does not have was not captured.
+    if (profile.isGen5 &&
+        status == 1 &&
+        payload.length >= 67 &&
+        payload[2] == 1) {
+      final name = _cstrAt(payload, 3, 35);
+      if (name.isNotEmpty) {
+        dec['key_name'] = name;
+        final value = _cstrAt(payload, 35, 67);
+        if (value.isNotEmpty || payload[35] == 0) dec['key_value'] = value;
+      }
     }
   } else if (op == Cmd.reportVersionInfo) {
     dec['version_info'] = <String, dynamic>{
@@ -1532,7 +1626,7 @@ Decoded _decodeDataRecord(Uint8List inner,
       });
     }
     // Declined — a truncated record, or a version we have no decoder for
-    // (16/17/22). Stop here. Falling through would hand a gen5 historical frame
+    // (16/17). Stop here. Falling through would hand a gen5 historical frame
     // to the gen4 realtime heuristic below, which for anything under 64 bytes
     // reads inner[8] as a heart rate — that byte is part of the record's own
     // u32 timestamp, so it invents a plausible-looking bpm out of a clock.

@@ -196,9 +196,12 @@ class Cmd {
   // ── gen5-exclusive opcode VALUES (replace the gen4 opcode of the same
   // purpose; see BandProfile — everything else in this class is shared
   // verbatim across generations) ──────────────────────────────────────────
-  // Replaces SET_CLOCK (0x0A) on gen5.
+  // NOT the gen5 clock opcodes, despite the names: gen5 sets and reads its
+  // clock with the shared SET_CLOCK (0x0A) and GET_CLOCK (0x0B), see
+  // cmdSetClock and cmdGetClock. 146 and 147 came from third-party sources
+  // and no capture backs them. No builder in this package sends either; the
+  // constants stay because parseCommandResponse still reads a 147 reply.
   static const int setClockMaverick = 146;
-  // Replaces GET_CLOCK (0x0B) on gen5.
   static const int getClockGen5 = 147;
   // gen5's Maverick haptic-buzz command. NOT the same opcode as gen4's
   // RUN_HAPTICS_PATTERN (0x4F/79) — "79/19 haptics-name-differs-not-value"
@@ -233,7 +236,8 @@ class Cmd {
 class OpcodeSafety {
   /// Opcodes that are never safe to auto-fire. NOTE: 120
   /// (SET_FF_VALUE / SET_CONFIG) is in this list, yet [commands.dart]'s R22
-  /// enable-sequence deliberately sends opcode 120 sixteen times — that is
+  /// enable-sequence deliberately sends opcode 120 once per entry of
+  /// kGen5R22EnableFlags — that is
   /// an intentional, explicit, user-opted-in action (the R22 deep-buffer
   /// opt-in), not the kind of accidental/automatic send this gate exists to
   /// stop. A call site enforcing this list needs an explicit allowlist for
@@ -283,8 +287,9 @@ const Set<int> dangerousCmds = {
   // Persistent CONFIG writes. These land in non-volatile storage and survive a
   // reboot, so a wrong value is not undone by disconnecting — writing the
   // default back is the only way out. buildR22EnableSequence goes around this
-  // gate deliberately (it is opt-in and ships a restore-defaults companion);
-  // nothing else should reach them by accident.
+  // gate deliberately (it is opt-in). It has no correct restore yet: see
+  // buildR22RestoreDefaultsSequence, which is deprecated and not exported.
+  // Nothing else should reach them by accident.
   Cmd.setDeviceConfigValue,
   Cmd.setFfValue,
   Cmd.setGenericHrProfile,
@@ -356,6 +361,15 @@ class EventId {
   static const int chargingOff = 8;
   static const int wristOn = 9;
   static const int wristOff = 10;
+
+  /// The BLE link to a host came up / went down, and the strap reset its BLE
+  /// stack. No body. Named on gen5 only (see control.dart's
+  /// `_kGen5ScopedEventIds`): on a WHOOP 5.0 (50.43.1.0) 11 and 12 came in
+  /// equal numbers, the host's first read followed 11 within seconds, and 43
+  /// sat within a second of a 12.
+  static const int bleConnectionUp = 11;
+  static const int bleConnectionDown = 12;
+  static const int bleSystemReset = 43;
   static const int rtcLost = 13;
   static const int doubleTap = 14;
   static const int boot = 15;
@@ -445,6 +459,12 @@ class EventId {
         return 'WRIST_ON';
       case wristOff:
         return 'WRIST_OFF';
+      case bleConnectionUp:
+        return 'BLE_CONNECTION_UP';
+      case bleConnectionDown:
+        return 'BLE_CONNECTION_DOWN';
+      case bleSystemReset:
+        return 'BLE_SYSTEM_RESET';
       case rtcLost:
         return 'RTC_LOST';
       case doubleTap:
