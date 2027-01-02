@@ -634,6 +634,17 @@ void main() {
     });
   });
 
+  test('activity: a state byte, then one MET a minute on two slopes', () {
+    OuraEvent ev(int tag, String body) => parseOuraEvent(parseOuraFrame(
+        [tag, 4 + body.length ~/ 2, 0, 0, 0, 0, ..._hex(body)])!)!;
+    expect(
+        decodeActivityMet(ev(kOuraEvtActivityInfo, '02090f7f8081ff')),
+        [0.9, 1.5, 12.7, 12.8, 13.0, 38.2]);
+    expect(decodeActivityMet(ev(kOuraEvtActivityInfo, '02')), isNull,
+        reason: 'a state with no minute is no reading');
+    expect(decodeActivityMet(ev(kOuraEvtTemp, '0209')), isNull);
+  });
+
   group('live heart rate', () {
     // Made-up interval, laid out as the ring sends it.
     OuraFrame live(int lo, int hi, {int feature = 0x02}) => parseOuraFrame(
