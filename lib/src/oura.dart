@@ -364,6 +364,22 @@ OuraSleepPhases? decodeSleepPhases(OuraEvent e) {
   return OuraSleepPhases(e.body[0], phases);
 }
 
+/// Epochs on one full hypnogram page, and the seconds each of them lasts.
+const int kOuraPageEpochs = 52;
+const int kOuraEpochSec = 30;
+
+/// The window the ring's sleep analysis covered, in minutes BEFORE the event's
+/// own stamp: where it starts and where it ends. The hypnogram pages written
+/// in the seconds after it start at its start. Null when [e] is not a
+/// [kOuraEvtSleepSummary1] or holds no window of at most a day.
+(int startMin, int endMin)? decodeSleepWindow(OuraEvent e) {
+  if (e.tag != kOuraEvtSleepSummary1 || e.body.length < 4) return null;
+  final start = e.body[0] | e.body[1] << 8;
+  final end = e.body[2] | e.body[3] << 8;
+  if (start <= end || start - end > 24 * 60) return null;
+  return (start, end);
+}
+
 /// Five-minute heart rate and RMSSD pairs, one per window, oldest first.
 const int kOuraEvtHrv = 0x5d;
 

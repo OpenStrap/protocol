@@ -479,6 +479,16 @@ void main() {
           [tag, body.length + 4, ..._hex('a34d8f00'), ...body])!)!;
     }
 
+    test('the sleep window is two minute counts back from the stamp', () {
+      // 476 and 8 minutes before the event.
+      expect(decodeSleepWindow(hypnogram(0x49, 'dc0108000102')), (476, 8));
+      expect(decodeSleepWindow(hypnogram(0x49, 'dc01')), isNull);
+      expect(decodeSleepWindow(hypnogram(0x49, '0800dc01')), isNull,
+          reason: 'it starts before it ends');
+      expect(decodeSleepWindow(hypnogram(0x49, 'ffff0000')), isNull);
+      expect(decodeSleepWindow(hypnogram(0x5a, 'dc010800')), isNull);
+    });
+
     test('two-bit codes unpack MSB-first, four to a byte', () {
       // 0b00_01_10_11: LSB-first would hand back the reverse.
       final out = decodeSleepPhases(hypnogram(0x4e, '001b'))!;
